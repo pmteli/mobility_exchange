@@ -3,5 +3,18 @@
 <% if @contact %><section class="panel" id="sms-preferences"><h2>SMS Preferences</h2><p>Optional notifications are <strong><%= @sms_enabled ? 'ON' : 'OFF' %></strong>. Sign-in verification codes are separate from this preference.</p>
 <%= form_with url: sms_preferences_path, method: :patch do %><%= render 'shared/sms_consent', selected: @sms_enabled %><div class="actions"><%= button_tag 'Save SMS preference', type: 'submit', class: 'button-link' %></div><% end %>
 <p>If you previously replied STOP, contact <a href="mailto:inquiry@mobilityexchange.org">inquiry@mobilityexchange.org</a> to restore notifications.</p></section><% end %>
+<section class="panel" id="identity-documents"><h2>Identity Verification Documents</h2>
+<% if @identity_documents.any? %>
+<p>Your uploaded documents are private. They are automatically removed after seven days, or earlier when the related exchange ends.</p>
+<% @identity_documents.each do |document| %>
+<figure>
+<figcaption><%= document.document_kind == 'utility_bill' ? 'Utility bill' : 'Government-issued ID' %> · Uploaded <%= document.created_at.in_time_zone('America/Los_Angeles').strftime('%b %-d, %Y') %> · Deletion due <%= document.purge_due_at.in_time_zone('America/Los_Angeles').strftime('%b %-d, %Y %-I:%M %p %Z') %></figcaption>
+<img src="<%= identity_document_image_path(document) %>" alt="Your uploaded identity verification document" style="max-width:100%;height:auto" loading="lazy">
+</figure>
+<% end %>
+<% else %><p>No uploaded identity documents are currently stored.</p><% end %>
+</section>
 <section class="panel" id="privacy"><h2>Privacy &amp; Deletion</h2><p>Review how FreeDME uses your information or request deletion of your account and personal records.</p><div class="actions"><%= link_to 'Privacy Policy', privacy_policy_path, class: 'button-link' %><%= link_to 'Privacy & Deletion', privacy_controls_path, class: 'button-link' %></div></section>
 <%= link_to 'Back to My Activity', activity_path, class: 'button-link' %>
+
+<section class="panel"><h2>Website analytics</h2><p>Choose whether this browser shares optional usage statistics.</p><%= link_to 'Analytics preferences', analytics_preferences_path, class: 'button-link' %></section>

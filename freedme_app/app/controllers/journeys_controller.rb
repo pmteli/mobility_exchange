@@ -49,6 +49,7 @@ class JourneysController < AuthenticatedController
     redirect_to activity_path, notice: "Review saved."
   end
   def request_form
+    @reusable_identity = IdentityEvidence.reusable_for(current_account) if IdentityDocuments::Intake.enabled?
     @listing = Listing.find(params[:id])
     @revision = ListingRevision.find(@listing.current_revision_id)
   end
@@ -68,7 +69,7 @@ class JourneysController < AuthenticatedController
       sql = ApplicationRecord.sanitize_sql_array(["SELECT field_name, encode(value_ciphertext, 'base64') AS ciphertext FROM freedme.read_donor_identity(?, ?)", current_account.id, @exchange.id])
       # The database function audits access and returns only granted name/ZIP fields.
       confirmed_upload = IdentityDocumentUpload.find_by(exchange_id: @exchange.id, state: 'confirmed')
-      @document_confirmed = confirmed_upload.present?
+      @document_confirmed = confirmed_upload.present? || IdentityEvidence.where(id: DisclosureGrant.where(exchange_id: @exchange.id).select(:evidence_id), verification_provider: 'textract_requester_confirmed').exists?
       @name_corrected = confirmed_upload&.name_corrected?
       @identity = ApplicationRecord.connection.select_all(sql).to_a.to_h { |row| [row["field_name"], Journeys::Support.decrypt(Base64.decode64(row["ciphertext"]))] }
     end
@@ -115,6 +116,10 @@ class JourneysController < AuthenticatedController
   end
   def workflow_error(error)
     message = error.is_a?(ActiveRecord::StatementInvalid) ? "This action is no longer valid. Reload the page and review the current status." : error.message
-    redirect_to activity_path, alert: message
+    if action_name == "index"
+      render plain: "My Activity is temporarily unavailable. Please try again shortly.", status: :service_unavailable
+    else
+      redirect_to activity_path, alert: message
+    end
   end
 end

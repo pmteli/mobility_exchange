@@ -12,7 +12,11 @@ module IdentityDocuments
       raise Journeys::Error, 'This item is no longer available.' unless listing.status == 'available'
       raise Journeys::Error, 'Choose a document type.' unless %w[utility_bill government_id].include?(kind)
       unless upload.respond_to?(:tempfile) && upload.size.between?(1, 20.megabytes)
-        raise Journeys::Error, 'Upload one JPEG, PNG or single-page PDF, up to 20 MB.'
+        raise Journeys::Error, 'Upload one JPEG or PNG image, up to 20 MB.'
+      end
+      signature = File.binread(upload.tempfile.path, 8)
+      unless signature.start_with?("\xFF\xD8\xFF".b) || signature == "\x89PNG\r\n\x1A\n".b
+        raise Journeys::Error, 'Upload one JPEG or PNG image, up to 20 MB. PDF documents are not supported.'
       end
       record = actor.with_lock do
         raise Journeys::Error, 'Document scan limit reached. Try again in an hour.' if IdentityDocumentUpload.where(account_id: actor.id).where('created_at > ?', 1.hour.ago).count >= 10
@@ -28,9 +32,7 @@ module IdentityDocuments
           Process.wait(pid) rescue nil
           raise Journeys::Error, 'Image processing timed out. Please try a smaller image.'
         end
-        raise Journeys::Error, 'Upload a single-page PDF containing your name and address. Multi-page PDFs are not supported.' if status.exitstatus == 2
-        raise Journeys::Error, 'Upload an unlocked PDF. Password-protected PDFs cannot be scanned.' if status.exitstatus == 3
-        raise Journeys::Error, 'Use a clear single-page PDF or non-animated JPEG or PNG image (up to 50 megapixels).' unless status.success? && File.size(clean.path).between?(1,10_000_000)
+        raise Journeys::Error, 'Use a clear, non-animated JPEG or PNG image (up to 50 megapixels).' unless status.success? && File.size(clean.path).between?(1,10_000_000)
         bytes = File.binread(clean.path)
         record.update!(image_ciphertext: Vault.encrypt(bytes))
         fields = Extractor.new.extract(bytes, kind)

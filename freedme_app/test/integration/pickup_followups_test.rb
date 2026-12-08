@@ -14,6 +14,9 @@ class PickupFollowupsTest < ActiveSupport::TestCase
     @recipient_flow = Journeys::Workflow.new(@recipient)
     @donor_flow.change!(@exchange.id, "approve", meeting_at: 2.days.from_now.iso8601, location: "Public library")
     @proposal = HandoffProposal.where(exchange_id: @exchange.id).order(revision: :desc).first!
+  end
+
+  def accept_arrangement
     @recipient_flow.change!(@exchange.id, "accept", proposal_id: @proposal.id)
   end
 
@@ -22,6 +25,7 @@ class PickupFollowupsTest < ActiveSupport::TestCase
   end
 
   test "sends at 24 hours after pickup once with recipient donor item and local time" do
+    accept_arrangement
     travel_to(@proposal.meeting_at + 24.hours - 1.second) { Journeys::PickupFollowups.run! }
     assert_equal 0, messages.count
     travel_to(@proposal.meeting_at + 24.hours) do
@@ -39,14 +43,22 @@ class PickupFollowupsTest < ActiveSupport::TestCase
     assert_includes message.body, "/s/requests"
   end
 
-  test "old arrangement does not send after an unaccepted counterproposal" do
-    @recipient_flow.change!(@exchange.id, "propose", proposal_id: @proposal.id,
-      meeting_at: 5.days.from_now.iso8601, location: "Another library")
+  test "neither participant can change an accepted arrangement" do
+    accept_arrangement
+    [@recipient_flow, @donor_flow].each do |flow|
+      assert_no_difference ['HandoffProposal.count', 'SimulatedSmsMessage.count'] do
+        error = assert_raises(Journeys::Error) do
+          flow.change!(@exchange.id, "propose", proposal_id: @proposal.id,
+            meeting_at: 5.days.from_now.iso8601, location: "Another library")
+        end
+        assert_includes error.message, 'cannot be changed'
+      end
+    end
     travel_to(@proposal.meeting_at + 24.hours) { Journeys::PickupFollowups.run! }
-    assert_equal 0, messages.count
+    assert_equal 1, messages.count
   end
 
-  test "accepted reschedule uses the new pickup time" do
+  test "counterproposal before acceptance uses the agreed pickup time" do
     @recipient_flow.change!(@exchange.id, "propose", proposal_id: @proposal.id,
       meeting_at: 5.days.from_now.iso8601, location: "Another library")
     latest = HandoffProposal.where(exchange_id: @exchange.id).order(revision: :desc).first!
@@ -57,13 +69,31 @@ class PickupFollowupsTest < ActiveSupport::TestCase
     assert SimulatedSmsMessage.exists?(idempotency_key: "pickup-followup-#{latest.id}")
   end
 
+  test "both participants are blocked before and at pickup time" do
+    accept_arrangement
+    [@proposal.meeting_at - 1.second, @proposal.meeting_at].each do |time|
+      travel_to(time) do
+        [@donor_flow, @recipient_flow].each do |flow|
+          assert_no_difference ['ExchangeEvent.count', 'SimulatedSmsMessage.count'] do
+            assert_raises(Journeys::Error) { flow.change!(@exchange.id, 'handoff') }
+          end
+          assert_equal 'reserved', @exchange.reload.state
+        end
+      end
+    end
+    travel_to(@proposal.meeting_at + 1.second) { @recipient_flow.change!(@exchange.id, 'handoff') }
+    assert_equal 'completed', @exchange.reload.state
+  end
+
   test "confirmed handoff does not receive a redundant pickup question" do
-    @recipient_flow.change!(@exchange.id, "handoff")
+    accept_arrangement
+    travel_to(@proposal.meeting_at + 1.second) { @recipient_flow.change!(@exchange.id, "handoff") }
     travel_to(@proposal.meeting_at + 24.hours) { Journeys::PickupFollowups.run! }
     assert_equal 0, messages.count
   end
 
   test "cancelled request does not receive a pickup question" do
+    accept_arrangement
     @recipient_flow.change!(@exchange.id, "cancel")
     travel_to(@proposal.meeting_at + 24.hours) { Journeys::PickupFollowups.run! }
     assert_equal 0, messages.count

@@ -1,4 +1,12 @@
 Rails.application.routes.draw do
+  get 'analytics/preferences', to: 'analytics#preferences', as: :analytics_preferences
+  post 'analytics/consent', to: 'analytics#consent', as: :analytics_consent
+  get 'analytics/context', to: 'analytics#context'
+  post 'analytics/events', to: 'analytics#create'
+  get 'admin/analytics', to: 'analytics#dashboard', as: :admin_analytics
+  get 'staff/identity-reset', to: 'staff/identity_resets#new', as: :new_staff_identity_reset
+  post 'staff/identity-reset/lookup', to: 'staff/identity_resets#lookup', as: :lookup_staff_identity_reset
+  post 'staff/identity-reset', to: 'staff/identity_resets#create', as: :staff_identity_reset
   get 'staff/notification-mobile', to: 'staff/notification_mobiles#new', as: :staff_notification_mobile
   post 'staff/notification-mobile', to: 'staff/notification_mobiles#create'
   post 'staff/notification-mobile/confirm', to: 'staff/notification_mobiles#confirm', as: :confirm_staff_notification_mobile

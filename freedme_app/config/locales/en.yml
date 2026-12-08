@@ -70,37 +70,55 @@ en:
         answer: "A gift is yours to keep after the handoff. A loan must be returned to the donor by the agreed date. Loan listings show when the equipment is available until."
       account:
         question: "How do I create an account?"
-        answer: "Provide a display name, your town or ZIP code, and a mobile phone number. Verify your number using a one-time code. No email address is required."
+        answer: "Provide a display name, a Bay Area town or ZIP code, and your mobile phone number, then verify your number using a one-time code. Registration is limited to Bay Area, California community members. Returning users sign in with their mobile number and a verification code; no email address is required."
       offer:
         question: "How do I offer equipment?"
         answer: "Choose “Donate Equipment,” enter the equipment details and approximate location, upload photos, and select whether it is a gift or loan. Your listing goes through moderator review before publication."
       description:
         question: "What should I include in my listing?"
         answer: "Describe the equipment’s condition, dimensions, weight, capacity, whether it folds, and anything else a recipient should know. Include clear photos and accurate information about its functionality and any repairs it needs."
+      photos:
+        question: "Which equipment photos can I upload?"
+        answer: "Add 1–5 JPEG or PNG photos, up to 5 MB and 25 megapixels each. Choose photos one at a time or together; each selection adds to your current photos. On a mobile device, use Take Photo to photograph the equipment. Use photos of the actual item without people, addresses or private information."
+      photo_screening:
+        question: "Are close-up equipment photos allowed?"
+        answer: "Yes. Safe close-ups can be added as supplementary photos, but include at least one clear photo of the whole equipment that passes recognition. Wait for screening to finish and remove photos marked REJECTED before submitting. Automated acceptance does not replace moderator review of the listing."
+      identity_upload:
+        question: "Which identity documents and file formats can I use?"
+        answer: "Upload one clear JPEG or PNG image, up to 20 MB. PDFs are not supported. A driver’s license or utility bill clearly showing your name and address is preferable; another government-issued ID is also acceptable. Choose an existing image or use Take Photo on a mobile device. Wait for scanning to finish before checking the extracted details."
+      identity_reuse:
+        question: "Do I need to verify my identity for every request?"
+        answer: "No. Valid, confirmed identity details can be reused for another equipment request for up to 30 days. If the verification expires, is reset or is revoked, you will need to upload a new document."
+      identity_document:
+        question: "Where can I see my uploaded identity document, and when is it deleted?"
+        answer: "You can view your uploaded document in My Account while it is retained. It is automatically deleted seven days after upload or when the exchange ends, whichever comes first, and then disappears from My Account. Deleting the image does not itself delete your confirmed identity details or prevent their reuse while valid."
+      edit_equipment:
+        question: "Can I edit equipment I have listed?"
+        answer: "Yes. Open your own equipment details page and select Edit Equipment. Update the details or photos using the available controls. Listing changes may require moderator review before publication."
       inspection:
         question: "Does FreeDME inspect or certify equipment?"
         answer: "FreeDME reviews listings and screens uploaded photos, but this does not replace a physical inspection or certify that equipment is safe or suitable for you. Review the donor’s description, ask questions, and inspect the equipment before accepting it."
       request:
         question: "How do I request equipment?"
-        answer: "Open a listing and select “Request this Item.” You will be guided through identity and location verification before the request is sent to the donor. The donor can approve, decline, or mark the equipment unavailable."
+        answer: "Open a listing and select “Request this Item.” Confirm your identity details before submitting. If you already have valid, confirmed identity details, you can reuse them without uploading another document. The donor can approve, decline, or mark the equipment unavailable."
       evidence:
         question: "Why do I need to upload an identity or address document?"
-        answer: "The request process uses a document showing your name and address to help establish who is requesting equipment and where they are located. You can review the extracted information and correct spelling errors before confirming it."
+        answer: "A document showing your name and address helps establish who is requesting equipment and where they are located. The system extracts your name and address for you to check. Correct spelling in your first or last name before confirming; ZIP formatting is normalized automatically. If the address is incorrect, upload a clearer or different document. Extraction and requester confirmation do not independently authenticate your identity or document."
       caregiver:
         question: "Can a caregiver request equipment?"
         answer: "Yes. If you are requesting on someone else’s behalf, use your own account and provide your own identity and location evidence."
       privacy:
         question: "What identity information does the donor see?"
-        answer: "The donor sees your confirmed name and ZIP code with the request. Your uploaded document is retained for moderator review and scheduled for automatic deletion after one week."
+        answer: "The donor sees only your confirmed name and ZIP code from your identity information, not your street address or uploaded document. Your document is stored privately for authorized moderator review. Confirmed identity details are retained separately under the Privacy Policy."
       questions:
         question: "Can I ask questions before requesting an item?"
-        answer: "Yes. Select “Ask a Question” on the equipment details page. You can read the donor’s response and ask follow-up questions in “Questions & Answers” under My Activity."
+        answer: "Yes. Use the question field and submit button on the equipment details page. Read the donor’s response and ask follow-up questions in “Questions & Answers” under My Activity."
       guarantee:
         question: "Does submitting a request guarantee the equipment?"
         answer: "No. The donor must approve the request. Review the status in My Activity and wait for confirmation before making pickup plans."
       arrange:
         question: "How do we arrange pickup?"
-        answer: "The donor can propose a day, time, and public meeting location. You can accept the suggestion or propose an alternative. Both people should agree on the arrangements before traveling."
+        answer: "Use Requests & Handoffs in My Activity to propose and accept a pickup date, time and public meeting location. Type the location as freeform text; there is no town or ZIP dropdown for pickup. You can propose an alternative before the arrangement is accepted. Once accepted, neither participant can suggest a different time or location."
       meeting:
         question: "Where should we meet?"
         answer: "Choose a public, nonresidential location. Meet during daylight while the venue is open. Confirm the meeting point and inspect the equipment before completing the handoff."
@@ -109,10 +127,10 @@ en:
         answer: "No. You and the donor arrange pickup and transportation. Consider whether the equipment will fit in your vehicle and whether you need help loading it."
       confirm:
         question: "How do I confirm that the equipment was handed over?"
-        answer: "Either the donor or the recipient can confirm the handoff through the transaction page. Confirm only after the equipment has actually changed hands."
+        answer: "Either participant can use “Confirm actual handoff” on the transaction page after the agreed pickup date and time have passed. The button is disabled before then and explains when confirmation becomes available. Confirm only after the equipment has actually changed hands. For a loan, confirm the return once the equipment is returned."
       reschedule:
         question: "What if I cannot attend the agreed pickup?"
-        answer: "Use the transaction page to suggest another time or location as soon as possible. Wait for the other person to accept the revised arrangement."
+        answer: "Once the pickup arrangement is accepted, changing the time or location is disabled. Use My Activity to communicate with the other participant and use the available cancellation or reporting options if the pickup cannot go ahead. Do not confirm a handoff that did not happen."
       expired:
         question: "What if my request expires or the equipment becomes unavailable?"
         answer: "Check My Activity for the current status. For an expired request, you can request again if the equipment is available or remove the request from your list. You can also browse for similar equipment."

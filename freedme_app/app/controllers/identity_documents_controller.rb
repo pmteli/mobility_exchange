@@ -57,6 +57,7 @@ class IdentityDocumentsController < AuthenticatedController
   end
   private
   def scan_error(error)
+    Analytics::Collection.for_account(current_account&.id, 'scan_failed', key: "scan-failed:#{request.request_id}")
     upload = IdentityDocumentUpload.find_by(id: params[:id], account_id: current_account.id) unless action_name == 'create'
     destination = upload && action_name == 'confirm' && upload.state == 'extracted' && upload.purge_due_at > Time.current ? identity_document_path(upload, retry_id: params[:retry_id]) : upload ? new_equipment_request_path(upload.listing_id) : action_name == 'create' ? new_equipment_request_path(params[:id]) : activity_path
     redirect_to destination, alert: error.message

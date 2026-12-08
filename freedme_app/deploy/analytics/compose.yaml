@@ -1,0 +1,43 @@
+# Run on a SEPARATE Lightsail instance. No connection to the Rails database.
+name: freedme-analytics
+services:
+  db:
+    image: mariadb@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
+    command: --max-allowed-packet=64MB
+    environment:
+      MARIADB_DATABASE: matomo
+      MARIADB_USER: matomo
+      MARIADB_PASSWORD: ${MATOMO_DB_PASSWORD:?required}
+      MARIADB_ROOT_PASSWORD: ${MATOMO_DB_ROOT_PASSWORD:?required}
+    volumes: [database:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 10s
+      retries: 20
+    restart: unless-stopped
+  matomo:
+    image: matomo@sha256:ba13c4fc70f67c5b68a441cba06ae12904e58318ba86fcbf6603bd4bf5ee35c6
+    environment:
+      MATOMO_DATABASE_HOST: db
+      MATOMO_DATABASE_DBNAME: matomo
+      MATOMO_DATABASE_USERNAME: matomo
+      MATOMO_DATABASE_PASSWORD: ${MATOMO_DB_PASSWORD:?required}
+    volumes:
+      - application:/var/www/html
+      - ./apache-site.conf:/etc/apache2/sites-available/000-default.conf:ro
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+  edge:
+    image: caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    environment:
+      ANALYTICS_HOST: ${ANALYTICS_HOST:?required}
+    ports: ['80:80', '443:443']
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'certificates:/data', 'caddy_config:/config']
+    depends_on: [matomo]
+    restart: unless-stopped
+volumes:
+  database:
+  application:
+  certificates:
+  caddy_config:

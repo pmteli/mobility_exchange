@@ -296,6 +296,13 @@ CREATE FUNCTION freedme.validate_verified_request() RETURNS trigger
     AS $$
 DECLARE e exchanges;
 BEGIN
+ -- Retention cleanup does not create or renew a request or disclose identity.
+ -- It must still complete after evidence expires or a moderator revokes it.
+ IF TG_OP='UPDATE' AND
+   (to_jsonb(NEW) - ARRAY['retention_ended_at','retention_end_reason','updated_at']) =
+   (to_jsonb(OLD) - ARRAY['retention_ended_at','retention_end_reason','updated_at']) THEN
+   RETURN NULL;
+ END IF;
  SELECT * INTO e FROM exchanges WHERE id=NEW.id;
  IF e.state NOT IN ('pending','offered','reserved') THEN RETURN NULL; END IF;
  IF NOT EXISTS(SELECT 1 FROM disclosure_grants g JOIN identity_evidence v ON v.id=g.evidence_id
@@ -434,6 +441,42 @@ CREATE TABLE freedme.agreements (
     terms_snapshot_ciphertext bytea NOT NULL,
     key_version text NOT NULL,
     snapshot_sha256 text NOT NULL
+);
+
+
+--
+-- Name: analytics_events; Type: TABLE; Schema: freedme; Owner: -
+--
+
+CREATE TABLE freedme.analytics_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    analytics_visitor_id uuid NOT NULL,
+    name character varying NOT NULL,
+    page character varying NOT NULL,
+    device character varying DEFAULT 'unknown'::character varying NOT NULL,
+    browser character varying DEFAULT 'unknown'::character varying NOT NULL,
+    platform character varying DEFAULT 'unknown'::character varying NOT NULL,
+    dedup_key character varying NOT NULL,
+    active_seconds integer DEFAULT 0 NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    attempted_at timestamp(6) without time zone,
+    delivery_status character varying DEFAULT 'pending'::character varying NOT NULL
+);
+
+
+--
+-- Name: analytics_visitors; Type: TABLE; Schema: freedme; Owner: -
+--
+
+CREATE TABLE freedme.analytics_visitors (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    account_id uuid,
+    token character varying NOT NULL,
+    external_data boolean DEFAULT false NOT NULL,
+    consented boolean DEFAULT false NOT NULL,
+    last_seen_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
 );
 
 
@@ -1667,6 +1710,22 @@ ALTER TABLE ONLY freedme.agreements
 
 
 --
+-- Name: analytics_events analytics_events_pkey; Type: CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.analytics_events
+    ADD CONSTRAINT analytics_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: analytics_visitors analytics_visitors_pkey; Type: CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.analytics_visitors
+    ADD CONSTRAINT analytics_visitors_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: audit_events audit_events_pkey; Type: CONSTRAINT; Schema: freedme; Owner: -
 --
 
@@ -2401,6 +2460,41 @@ CREATE INDEX index_accounts_on_last_activity_at ON freedme.accounts USING btree 
 
 
 --
+-- Name: index_analytics_events_on_analytics_visitor_id; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE INDEX index_analytics_events_on_analytics_visitor_id ON freedme.analytics_events USING btree (analytics_visitor_id);
+
+
+--
+-- Name: index_analytics_events_on_dedup_key; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE UNIQUE INDEX index_analytics_events_on_dedup_key ON freedme.analytics_events USING btree (dedup_key);
+
+
+--
+-- Name: index_analytics_events_on_occurred_at; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE INDEX index_analytics_events_on_occurred_at ON freedme.analytics_events USING btree (occurred_at);
+
+
+--
+-- Name: index_analytics_visitors_on_account_id; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE INDEX index_analytics_visitors_on_account_id ON freedme.analytics_visitors USING btree (account_id);
+
+
+--
+-- Name: index_analytics_visitors_on_token; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE UNIQUE INDEX index_analytics_visitors_on_token ON freedme.analytics_visitors USING btree (token);
+
+
+--
 -- Name: index_exchanges_on_retention_ended_at; Type: INDEX; Schema: freedme; Owner: -
 --
 
@@ -3053,6 +3147,14 @@ ALTER TABLE ONLY freedme.privacy_deletion_requests
 
 
 --
+-- Name: analytics_visitors fk_rails_6263dad2d9; Type: FK CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.analytics_visitors
+    ADD CONSTRAINT fk_rails_6263dad2d9 FOREIGN KEY (account_id) REFERENCES freedme.accounts(id);
+
+
+--
 -- Name: photo_screenings fk_rails_68393ec1ec; Type: FK CONSTRAINT; Schema: freedme; Owner: -
 --
 
@@ -3090,6 +3192,14 @@ ALTER TABLE ONLY freedme.identity_document_uploads
 
 ALTER TABLE ONLY freedme.identity_document_uploads
     ADD CONSTRAINT fk_rails_9007e59e49 FOREIGN KEY (listing_id) REFERENCES freedme.listings(id);
+
+
+--
+-- Name: analytics_events fk_rails_b4be590d75; Type: FK CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.analytics_events
+    ADD CONSTRAINT fk_rails_b4be590d75 FOREIGN KEY (analytics_visitor_id) REFERENCES freedme.analytics_visitors(id) ON DELETE CASCADE;
 
 
 --
@@ -3727,6 +3837,8 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA freedme FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 INSERT INTO "schema_migrations" (version) VALUES
+('20261207000000'),
+('20261204000000'),
 ('20261118000000'),
 ('20261117000000'),
 ('20261115000000'),

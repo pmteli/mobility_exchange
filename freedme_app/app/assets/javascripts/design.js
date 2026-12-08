@@ -100,6 +100,8 @@
  const error = document.getElementById('photo-upload-error');
  const photoErrors = document.querySelector('[data-photo-errors]');
  const endpoint = input.closest('[data-screening-url]').dataset.screeningUrl;
+ const form = input.form;
+ const submit = form.querySelector('[data-equipment-submit]');
  let files = [...input.files], queue = Promise.resolve();
  const checks = new WeakMap();
  const syncFiles = () => { const data = new DataTransfer(); files.forEach(file => data.items.add(file)); input.files = data.files; };
@@ -124,8 +126,10 @@
   const invalid = files.some(f => !valid(f));
   const blocked = files.some(f=>!['accepted','needs_review'].includes(checks.get(f)?.state));
   const missingOverview = !kept && files.length > 0 && !blocked && files.every(f => checks.get(f)?.equipment_category) && !files.some(f => checks.get(f)?.state === 'accepted' && checks.get(f)?.equipment_category === 'recognized');
-  const message = invalid ? 'Choose JPEG or PNG photos up to 5 MB each.' : files.length + kept > 5 ? 'Keep at most five photos. Remove an existing or selected photo.' : blocked ? 'Remove flagged photos before submitting' : missingOverview ? 'Add at least one clear, recognized photo of the whole equipment. Safe close-ups can stay.' : '';
+  const checking = files.some(f => valid(f) && ['checking', undefined].includes(checks.get(f)?.state));
+  const message = files.length + kept === 0 ? 'Add at least one clear photo of the whole equipment.' : invalid ? 'Choose JPEG or PNG photos up to 5 MB each.' : files.length + kept > 5 ? 'Keep at most five photos. Remove an existing or selected photo.' : checking ? 'Please wait while your photos are checked.' : blocked ? 'Remove flagged photos before submitting' : missingOverview ? 'Add at least one clear, recognized photo of the whole equipment. Safe close-ups can stay.' : '';
   input.setCustomValidity(message); error.textContent = message;
+  if (submit) { submit.disabled = !!message; submit.setAttribute('aria-disabled', String(!!message)); }
   files.forEach((file, index) => {
    const box = document.createElement('div'); box.className = 'selected-photo';
    if (valid(file)) {
@@ -143,7 +147,7 @@
    }
    const status = document.createElement('span'); status.className = 'photo-screening-status'; status.setAttribute('role','status');
    if (['accepted','rejected'].includes(result?.state)) status.classList.add(`photo-status-${result.state}`);
-   status.textContent = result?.state === 'accepted' ? (result.equipment_category === 'uncertain' ? 'ACCEPTED · SUPPLEMENTARY' : 'ACCEPTED') : result?.state === 'rejected' ? 'REJECTED' : failed ? 'Check failed' : result?.message || 'Waiting for check'; box.append(status);
+   status.textContent = result?.state === 'accepted' ? (result.equipment_category === 'uncertain' ? 'Equipment Not Recognized' : 'ACCEPTED') : result?.state === 'rejected' ? 'REJECTED' : failed ? 'Check failed' : result?.message || 'Waiting for check'; box.append(status);
    if (failed) {
     const detail = document.createElement('p'); detail.className = 'error-text';
     detail.textContent = `Image ${kept + index + 1}: ${result?.message || 'Choose a JPEG or PNG photo up to 5 MB.'}`;
@@ -158,16 +162,33 @@
    box.append(remove); previews.append(box);
   });
  };
- input.addEventListener('change', () => {
+ const addFiles = selected => {
   const added=[];
-  for (const file of input.files) {
+  for (const file of selected) {
    if (!files.some(existing => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified)) {files.push(file);added.push(file);}
   }
   if (files.length <=5) added.filter(valid).forEach(check);
   render();
- });
+ };
+ input.addEventListener('change', () => addFiles([...input.files]));
+ const camera = document.querySelector('[data-equipment-camera]');
+ const cameraButton = document.querySelector('[data-equipment-camera-button]');
+ const cameraActions = document.querySelector('[data-equipment-camera-actions]');
+ if (camera && cameraButton && cameraActions) {
+  const mobile = window.matchMedia('(max-width: 800px), (pointer: coarse)');
+  const showCamera = () => { cameraActions.hidden = !mobile.matches; };
+  showCamera(); mobile.addEventListener('change', showCamera);
+  cameraButton.addEventListener('click', () => { camera.value = ''; camera.click(); });
+  camera.addEventListener('change', () => {
+   addFiles([...camera.files]);
+   camera.value = ''; // The main input owns the accumulated uploads.
+  });
+ }
+ form.addEventListener('submit', event => { render(); if (input.validationMessage) { event.preventDefault(); error.scrollIntoView({block:'center', behavior:'smooth'}); } });
  input.addEventListener('cancel', syncFiles);
  document.querySelectorAll('.existing-photo input[type=checkbox]').forEach(c=>c.addEventListener('change',render));
+ files.filter(valid).forEach(check);
+ render();
 })();
 
 // Keep required-field guidance consistent in full-page forms and inserted dialogs.
@@ -267,6 +288,33 @@
 
 // Native multipart submission keeps the waiting state visible until navigation.
 (() => {
+  function setupIdentityCamera() {
+    document.querySelectorAll('form[data-identity-scan]').forEach(form => {
+      const input = form.querySelector('input[name="identity_document"]');
+      const camera = form.querySelector('[data-identity-camera]');
+      const button = form.querySelector('[data-identity-camera-button]');
+      const actions = form.querySelector('[data-identity-camera-actions]');
+      if (!input || !camera || !button || !actions || camera.dataset.ready) return;
+      camera.dataset.ready = 'true';
+      const mobile = window.matchMedia('(max-width: 800px), (pointer: coarse)');
+      const showCamera = () => { actions.hidden = !mobile.matches; };
+      showCamera(); mobile.addEventListener('change', showCamera);
+      button.addEventListener('click', () => { camera.value = ''; camera.click(); });
+      camera.addEventListener('change', () => {
+        if (!camera.files.length) return; // Cancelling keeps the previous document.
+        const transfer = new DataTransfer();
+        transfer.items.add(camera.files[0]);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+        form.querySelector('[data-identity-camera-status]').textContent = 'Photo selected. Select Upload and scan when you are ready.';
+        camera.value = '';
+      });
+      input.addEventListener('change', () => {
+        form.querySelector('[data-identity-camera-status]').textContent = '';
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupIdentityCamera); else setupIdentityCamera();
   function resetScanForms() {
     document.querySelectorAll('form[data-identity-scan]').forEach(form => {
       form.removeAttribute('aria-busy');

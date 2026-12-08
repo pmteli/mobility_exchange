@@ -93,7 +93,7 @@ module Privacy
       connection.transaction(isolation: :repeatable_read) do
         snapshot = connection.select_value('SELECT pg_export_snapshot()')
         dump, _, status = Open3.capture3(env, 'pg_dump', '--no-owner',
-          '--exclude-table-data=freedme.identity_document_uploads', "--snapshot=#{snapshot}")
+          '--exclude-table-data=freedme.identity_document_uploads', '--exclude-table-data=freedme.analytics_events', "--snapshot=#{snapshot}")
         raise Error, 'Database backup failed. Check database connectivity and pg_dump version without logging credentials.' unless status.success?
         columns = IdentityDocumentUpload.column_names.map { |name| connection.quote_column_name(name) }
         projection = columns.map do |name|

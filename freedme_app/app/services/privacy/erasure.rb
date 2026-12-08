@@ -141,6 +141,7 @@ module Privacy
 
     def erase_private_records!
       id = @account.id
+      Analytics::Maintenance.erase_account!(id)
       contacts = AccountContact.where(account_id: id)
       hmacs = contacts.pluck(:lookup_hmac)
       numbers = contacts.where(kind: 'mobile').map { |c| Journeys::Support.decrypt(c.value_ciphertext) }

@@ -28,6 +28,20 @@ class EquipmentPhotosTest < ActionDispatch::IntegrationTest
     code = SimulatedSmsMessage.where(template_code: "sign_in_otp", recipient: "+1510555010#{number}").order(created_at: :desc).first!.body[/code: (\d+)/, 1]
     post verify_sign_in_path, params: {code: code}
   end
+  test "add and edit offer rear-camera capture without replacing the library input" do
+    sign_in(1)
+    listing = create_listing
+    [new_listing_path, edit_listing_path(listing)].each do |path|
+      get path
+      assert_response :success
+      assert_select 'input[data-equipment-upload][multiple][name="listing[photos][]"]'
+      assert_select 'input[data-equipment-upload][capture]', count: 0
+      assert_select 'input[data-equipment-camera][capture="environment"]', count: 1
+      assert_select 'input[data-equipment-camera][name]', count: 0
+      assert_select 'button[type="button"][data-equipment-camera-button]', text: /Take Photo/
+    end
+  end
+
   test "pending photos private to donor and moderator then public only after review" do
     listing = create_listing(2)
     message = SimulatedSmsMessage.where(template_code: "listing_submitted", recipient: "+15105550101").order(created_at: :desc).first!

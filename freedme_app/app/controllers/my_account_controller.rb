@@ -2,6 +2,14 @@ class MyAccountController < AuthenticatedController
   before_action :private_response
   before_action :require_member_mobile, except: :show
   def show
+    uploads = IdentityDocumentUpload.where(account_id: current_account.id)
+    uploads.where(image_deleted_at: nil).where('purge_due_at <= ?', Time.current)
+      .update_all(image_ciphertext: nil, image_deleted_at: Time.current, updated_at: Time.current)
+    Exchange.where(id: uploads.where(image_deleted_at: nil).select(:exchange_id)).find_each do |exchange|
+      Privacy::ExchangeRetention.apply!(exchange)
+    end
+    @identity_documents = uploads.where(image_deleted_at: nil).where.not(image_ciphertext: nil)
+      .where('purge_due_at > ?', Time.current).order(created_at: :desc)
     @contact = mobile_contact
     @mobile = @contact && Journeys::Support.decrypt(@contact.value_ciphertext)
     @sms_enabled = @contact && Integrations::SmsConsent.allowed?(@contact.lookup_hmac, account_id: @contact.account_id)

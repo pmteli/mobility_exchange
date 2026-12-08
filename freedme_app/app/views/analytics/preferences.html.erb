@@ -1,0 +1,7 @@
+<h1>Analytics preferences</h1>
+<p>Optional analytics help us understand which pages are useful and where equipment uploads or exchanges are difficult. We collect page names, browser/device categories, estimated active time and journey outcomes using a random identifier. We do not collect document contents, messages, names, phone numbers, addresses or full IP addresses in analytics.</p>
+<p>Detailed analytics are retained for up to 90 days. You can use FreeDME without accepting analytics and change your choice here at any time. This choice applies to this browser. Do Not Track and Global Privacy Control disable collection.</p>
+<p>Current browser choice: <strong><%= cookies.signed[:analytics_choice] == 'accept' ? 'Accepted (subject to browser privacy controls)' : 'Not enabled' %></strong>.</p>
+<% unless Analytics::Configuration.enabled? %><p>Analytics collection is currently disabled.</p><% end %>
+<%= form_with url: analytics_consent_path do %><div class="actions"><button class="button-link" name="choice" value="accept">Allow optional analytics</button><button class="button-link" name="choice" value="decline">Decline optional analytics</button></div><% end %>
+<p>Declining stops future collection; use <%= link_to 'Privacy & Deletion', privacy_controls_path %> for account-associated data deletion.</p>

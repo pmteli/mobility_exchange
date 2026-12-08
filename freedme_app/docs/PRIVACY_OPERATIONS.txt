@@ -44,3 +44,17 @@ This implementation does not constitute legal approval or production launch appr
 
 Restore rehearsal
 Create an EMPTY scratch PostgreSQL database named freedme_restore_<suffix> using the database owner's normal tools. From a Rails console with the backup directory/key configured, call Privacy::ManagedBackup.restore_into!(basename: '<generated>.backup', database: 'freedme_restore_<suffix>'). The method refuses existing tables, verifies the encrypted envelope, and restores in a single transaction. Original identity images remain absent. Verify records and access controls before any separately approved cutover. Never point a restore at the live application database. The backup test rehearses restore when PRIVACY_RESTORE_TEST_DATABASE names a separately provisioned empty scratch database. Provision and drop that scratch database with the database-owner credential; do not grant CREATEDB to the runtime role.
+
+Moderator identity reset — November 2026
+- My Activity → Reset Identity Verification: look up the member by registered mobile number, check the displayed name/account reference, and confirm the reset. Staff accounts are excluded even when they share a mobile number.
+- Reset revokes evidence and disclosure grants, removes extracted identity fields and remaining source images from live identity records, and expires saved scans. A new request requires a fresh scan. Accounts, listings and exchanges are preserved.
+- Existing backups and previously sent messages are unchanged; this is not the permanent account-erasure workflow. The confirmation explains this limit.
+- Each successful reset creates an identity_verification_reset audit event without copying identity fields. Only authenticated moderators can use the control. A scan still processing must finish before reset.
+
+OPTIONAL ANALYTICS (7 December 2026)
+See docs/ANALYTICS_OPERATIONS.txt. Raw analytics events expire after 90 days and
+are excluded from managed backups. Account erasure includes Matomo visitor data;
+if remote deletion fails, do not mark the request complete. External visitor-ID
+mappings are retained during outages until deletion can be verified. Separate
+Matomo raw-data backups/snapshots must remain disabled unless a deletion-aware
+backup process is implemented. This does not change security/audit retention.

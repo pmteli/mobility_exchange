@@ -11,24 +11,7 @@ Image.MAX_IMAGE_PIXELS = 50_000_000
 warnings.simplefilter('error', Image.DecompressionBombWarning)
 MAX_BYTES = 10_000_000
 try:
-    with open(sys.argv[1], 'rb') as probe:
-        is_pdf = probe.read(1024).lstrip().startswith(b'%PDF-')
-    if is_pdf:
-        import fitz
-        with fitz.open(sys.argv[1]) as document:
-            if document.needs_pass or document.is_encrypted:
-                sys.exit(3)
-            if document.page_count != 1:
-                sys.exit(2)
-            page = document[0]
-            scale = min(300 / 72, 10000 / max(page.rect.width, page.rect.height))
-            if page.rect.width * page.rect.height * scale * scale > Image.MAX_IMAGE_PIXELS:
-                scale = (Image.MAX_IMAGE_PIXELS / (page.rect.width * page.rect.height)) ** .5
-            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False)
-            image_source = io.BytesIO(pix.tobytes('png'))
-    else:
-        image_source = sys.argv[1]
-    with Image.open(image_source, formats=['JPEG', 'PNG']) as source:
+    with Image.open(sys.argv[1], formats=['JPEG', 'PNG']) as source:
         if source.width * source.height > Image.MAX_IMAGE_PIXELS or getattr(source, 'n_frames', 1) != 1:
             raise ValueError('Image is too large or animated')
         source.load()

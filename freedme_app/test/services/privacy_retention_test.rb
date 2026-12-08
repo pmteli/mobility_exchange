@@ -34,6 +34,7 @@ class PrivacyRetentionTest < ActiveSupport::TestCase
     question = EquipmentQuestion.create!(listing_id: exchange.listing_id, donor_id: @donor.id,
       requester_id: @recipient.id, question_ciphertext: Journeys::Support.encrypt('Private conversation'),
       key_version: 'local', idempotency_key: SecureRandom.uuid)
+    travel_to @proposal.meeting_at + 1.second
     Journeys::Workflow.new(@donor).change!(exchange.id, 'handoff')
     assert_equal 'gift_confirmed', exchange.reload.retention_end_reason
     assert_nil upload.reload.image_ciphertext
@@ -57,6 +58,21 @@ class PrivacyRetentionTest < ActiveSupport::TestCase
     refute ExchangeEvent.exists?(exchange_id: exchange.id, event_type: 'handoff_confirmed')
   end
 
+  test 'retention cleanup commits after identity is revoked without allowing request changes' do
+    exchange = arrange
+    upload = document(exchange)
+    ApplicationRecord.connection.execute('SET CONSTRAINTS ALL IMMEDIATE')
+    DisclosureGrant.where(exchange_id: exchange.id).update_all(revoked_at: Time.current)
+    Privacy::ExchangeRetention.apply!(exchange, now: @proposal.meeting_at + 7.days)
+    ApplicationRecord.connection.execute('SET CONSTRAINTS ALL IMMEDIATE')
+    assert_equal 'reserved', exchange.reload.state
+    assert_equal 'gift_pickup_elapsed', exchange.retention_end_reason
+    assert_nil upload.reload.image_ciphertext
+    assert_raises(ActiveRecord::StatementInvalid) do
+      Exchange.transaction(requires_new: true) { exchange.update!(pending_expires_at: 3.days.from_now) }
+    end
+  end
+
   test 'unaccepted proposal does not end gift retention' do
     exchange = arrange(1000, accept: false)
     assert_nil Privacy::ExchangeRetention.end_event(exchange, now: @proposal.meeting_at + 8.days)
@@ -65,6 +81,7 @@ class PrivacyRetentionTest < ActiveSupport::TestCase
   test 'loan handoff and pickup deadline do not end retention but recipient return does' do
     exchange = arrange(1004)
     upload = document(exchange)
+    travel_to @proposal.meeting_at + 1.second
     Journeys::Workflow.new(@donor).change!(exchange.id, 'handoff')
     assert_nil Privacy::ExchangeRetention.end_event(exchange.reload, now: @proposal.meeting_at + 8.days)
     assert upload.reload.image_ciphertext

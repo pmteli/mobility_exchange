@@ -8,7 +8,7 @@
 <%= f.label :first_name, 'First name *' %><%= f.text_field :first_name, value: @fields['first_name'], required: true, maxlength: 500 %>
 <%= f.label :last_name, 'Last name *' %><%= f.text_field :last_name, value: @fields['last_name'], required: true, maxlength: 500 %>
 <label class="check"><%= check_box_tag :confirmed, '1', false, required: true %> I confirm these details match my document and describe my own name and residential location.</label>
-<label class="check"><%= check_box_tag :consent, '1', false, required: true %> I consent to share my name and ZIP code with <%= @upload.listing.donor.display_name %> for <%= ListingRevision.find(@upload.revision_id).title %>.</label>
+<%= hidden_field_tag :consent, '1' %><p>By submitting this request, I agree to share my name and ZIP code with <%= @upload.listing.donor.display_name %> for <%= ListingRevision.find(@upload.revision_id).title %>.</p>
 <p>Unchanged details are labeled “Verified” (document-extracted and requester-confirmed). If you correct the name, the donor will see “Requester-corrected.” This is not independent identity or document authentication.</p>
 <%= f.button 'Confirm and submit request', class: 'primary' %><%= link_to 'Upload a different document', new_equipment_request_path(@upload.listing_id, retry_id: params[:retry_id]), class: 'button-link' %>
 <%= link_to 'Cancel', equipment_path(@upload.listing_id), class: 'button-link' %>

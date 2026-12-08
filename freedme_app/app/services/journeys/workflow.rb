@@ -130,7 +130,8 @@ module Journeys
     def request!(listing_id, consent:, outcome:, retry_id: nil, document_upload: nil)
       member!
       raise Error, "Consent to share your name and ZIP code is required." unless consent == "1"
-      if IdentityDocuments::Intake.enabled? && !document_upload
+      reusable_identity = IdentityEvidence.reusable_for(@actor) if IdentityDocuments::Intake.enabled? && !document_upload
+      if IdentityDocuments::Intake.enabled? && !document_upload && !reusable_identity
         raise Error, "Upload and confirm your identity document before submitting."
       end
       if document_upload && (document_upload.account_id != @actor.id || document_upload.listing_id != listing_id || document_upload.state != 'extracted' || document_upload.purge_due_at <= Time.current)
@@ -150,12 +151,12 @@ module Journeys
         end
         raise Error, "Select a verification outcome." unless outcome == "pass"
         policy = LocalPolicy.enable_transaction_fixtures!
-        evidence = IdentityEvidence.create!(submitted_by: @actor.id, document_kind: document_upload&.document_kind || "government_id", verification_provider: document_upload ? "textract_requester_confirmed" : "local_simulation_no_document",
+        evidence = reusable_identity || IdentityEvidence.create!(submitted_by: @actor.id, document_kind: document_upload&.document_kind || "government_id", verification_provider: document_upload ? "textract_requester_confirmed" : "local_simulation_no_document",
           reviewer_id: document_upload ? @actor.id : nil,
           review_state: "approved", reviewed_at: Time.current, valid_until: 30.days.from_now, policy_id: policy.id)
         names = @actor.display_name.split(" ", 2)
-        fields = document_upload ? document_upload.extracted_fields.slice(*IdentityDocuments::Extractor::FIELDS) : {first_name: names.first, last_name: names.last || "Sample", home_address: "FICTIONAL ADDRESS — NO DOCUMENT", zip_code: @actor.public_locality[/\d{5}/] || "94536"}
-        fields.each do |name, value|
+        fields = reusable_identity ? reusable_identity.confirmed_fields : document_upload ? document_upload.extracted_fields.slice(*IdentityDocuments::Extractor::FIELDS) : {first_name: names.first, last_name: names.last || "Sample", home_address: "FICTIONAL ADDRESS — NO DOCUMENT", zip_code: @actor.public_locality[/\d{5}/] || "94536"}
+        (reusable_identity ? {} : fields).each do |name, value|
           BorrowerField.create!(evidence_id: evidence.id, field_name: name, value_ciphertext: Support.encrypt(value), key_version: "fictional-seed-v1",
             source: "document", verification: "reviewed_against_evidence", verified_at: Time.current)
         end
@@ -167,7 +168,7 @@ module Journeys
           consent_policy_id: policy.id, allowed_fields: %w[first_name last_name zip_code], expires_at: evidence.valid_until)
         intent.update!(state: "submitted", evidence_id: evidence.id, exchange_id: result.id)
         event(result, "requested")
-        Support.notify(listing.donor, "request_received", {verified_name: document_upload ? [fields['first_name'],fields['last_name']].join(' ') : @actor.display_name, town: document_upload ? fields['zip_code'] : @actor.public_locality, item_title: revision.title})
+        Support.notify(listing.donor, "request_received", {verified_name: (document_upload || reusable_identity) ? [fields['first_name'],fields['last_name']].join(' ') : @actor.display_name, town: (document_upload || reusable_identity) ? fields['zip_code'] : @actor.public_locality, item_title: revision.title})
         if retry_id.present?
           old = Exchange.find_by!(id: retry_id, requester_id: @actor.id, listing_id: listing.id, state: "expired")
           ExchangeDisplayPreference.find_or_create_by!(exchange_id: old.id, account_id: @actor.id).update!(hidden_at: Time.current, replaced_by_exchange_id: result.id)
@@ -225,6 +226,9 @@ module Journeys
           end
           latest = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first!
           raise Error, "The proposal has changed. Reload and review it." unless latest.id == data[:proposal_id]
+          if action == "propose" && HandoffAcceptance.exists?(exchange_id: exchange.id)
+            raise Error, "The handoff arrangement has been accepted. Pickup time and location cannot be changed."
+          end
           if action == "accept"
             HandoffAcceptance.create!(proposal_id: latest.id, exchange_id: exchange.id, accepted_by: @actor.id)
             Support.notify(donor ? exchange.requester : exchange.donor, "handoff_accepted")
@@ -234,6 +238,11 @@ module Journeys
           end
         when "handoff"
           raise Error, "Handoff can only be confirmed once from Reserved." unless exchange.state == "reserved"
+          pickup = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first
+          unless pickup && HandoffAcceptance.exists?(proposal_id: pickup.id, exchange_id: exchange.id)
+            raise Error, "Agree on a pickup time and location before confirming handoff."
+          end
+          raise Error, "You can confirm the actual handoff only after the agreed pickup date and time has passed." unless pickup.meeting_at < Time.current
           loan = ListingRevision.find(exchange.revision_id).offer_kind == "loan"
           exchange.update!(state: loan ? "loaned" : "completed", closed_at: loan ? nil : Time.current)
           listing.update!(status: loan ? "loaned" : "donated")

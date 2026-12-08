@@ -9,6 +9,7 @@ while running
     Integrations::ListingReviewAlertDispatcher.run!
     Integrations::SmsDispatcher.run!
     Privacy::ManagedBackup.run_due!
+    Analytics::Maintenance.run!
   rescue StandardError => error
     Rails.logger.error("Local journey timer failed: #{error.class.name}; retrying in 30 seconds")
   end

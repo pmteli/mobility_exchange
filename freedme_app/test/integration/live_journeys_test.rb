@@ -29,6 +29,21 @@ class LiveJourneysTest < ActionDispatch::IntegrationTest
   def approve(exchange)
     Journeys::Workflow.new(@donor).change!(exchange.id, "approve", meeting_at: 2.days.from_now.strftime("%Y-%m-%dT12:00"), location: "Sample public library")
   end
+  test "activity failures do not redirect back to activity" do
+    login(1)
+    original = Journeys::Deadlines.method(:run!)
+    Journeys::Deadlines.define_singleton_method(:run!) { raise ActiveRecord::StatementInvalid, "test database failure" }
+    begin
+      get activity_path
+      assert_response :service_unavailable
+      assert_nil response.headers["Location"]
+      assert_includes response.body, "My Activity is temporarily unavailable"
+      refute_includes response.body, "test database failure"
+    ensure
+      Journeys::Deadlines.define_singleton_method(:run!, original)
+    end
+  end
+
   test "donors and recipients can disable SMS while simulation is active" do
     [1, 3].each do |number|
       login(number)
@@ -104,7 +119,16 @@ class LiveJourneysTest < ActionDispatch::IntegrationTest
     latest = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first!
     assert_raises(Journeys::Error) { Journeys::Workflow.new(@donor).change!(exchange.id, "accept", proposal_id: proposal.id) }
     Journeys::Workflow.new(@donor).change!(exchange.id, "accept", proposal_id: latest.id)
-    recipient_flow.change!(exchange.id, "handoff")
+    get transaction_path(exchange)
+    refute_includes response.body, "Suggest a different day/time or location"
+    assert_select 'button[disabled]', text: 'Confirm actual handoff'
+    assert_includes response.body, 'You can confirm the actual handoff after the agreed pickup time'
+    login(3)
+    get transaction_path(exchange)
+    refute_includes response.body, "Suggest a different day/time or location"
+    assert_select 'button[disabled]', text: 'Confirm actual handoff'
+    assert_includes response.body, 'You can confirm the actual handoff after the agreed pickup time'
+    travel_to(latest.meeting_at + 1.second) { recipient_flow.change!(exchange.id, "handoff") }
     assert_equal "completed", exchange.reload.state
     assert_equal "donated", @listing.reload.status
     assert_raises(Journeys::Error) { recipient_flow.change!(exchange.id, "handoff") }
@@ -131,7 +155,7 @@ class LiveJourneysTest < ActionDispatch::IntegrationTest
     proposal = HandoffProposal.find_by!(exchange_id: exchange.id)
     recipient_flow = Journeys::Workflow.new(@recipient)
     recipient_flow.change!(exchange.id, "accept", proposal_id: proposal.id)
-    Journeys::Workflow.new(@donor).change!(exchange.id, "handoff")
+    travel_to(proposal.meeting_at + 1.second) { Journeys::Workflow.new(@donor).change!(exchange.id, "handoff") }
     assert_equal "loaned", exchange.reload.state
     assert_raises(Journeys::Error) { recipient_flow.change!(exchange.id, "revoke") }
     recipient_flow.change!(exchange.id, "return")

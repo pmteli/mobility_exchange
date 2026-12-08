@@ -1,0 +1,22 @@
+<h1>Reset Identity Verification</h1>
+<p>Find the member by their registered mobile number.</p>
+<%= form_with url: lookup_staff_identity_reset_path do |f| %>
+  <p class="muted">Fields marked with * are mandatory.</p>
+  <%= f.label :mobile, 'Mobile number *' %>
+  <%= f.telephone_field :mobile, required: true, autocomplete: 'off', placeholder: '(555) 555-0123' %>
+  <%= f.button 'Find Member' %>
+<% end %>
+<% Array(@accounts).each do |account| %>
+  <section class="panel">
+    <h2><%= account.display_name %></h2>
+    <p>Account reference: <%= account.id %></p>
+    <p>This removes the member’s extracted name, address and ZIP and any stored identity document images from live identity records. It revokes verification and donor access to those details. The member must upload a new document for their next request.</p>
+    <p>The account, listings and exchanges remain. Existing backups and previously sent messages are unchanged. This action cannot be undone through the website.</p>
+    <%= form_with url: staff_identity_reset_path do |f| %>
+      <%= hidden_field_tag :account_id, account.id %>
+      <label class="check"><%= check_box_tag :confirmed, '1', false, required: true %> I confirm this is the correct member and want to reset their identity verification.</label>
+      <%= f.button 'Reset Identity Verification' %>
+    <% end %>
+  </section>
+<% end %>
+<%= link_to 'Back to My Activity', activity_path(anchor: 'panel-documents'), class: 'button-link' %>

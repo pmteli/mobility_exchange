@@ -1,0 +1,134 @@
+FreeDME optional analytics — NFR004 and PRS Section 12
+Implementation: 7 December 2026
+
+ARCHITECTURE
+Browser -> same-origin Rails allowlisted collection -> PostgreSQL outbox ->
+existing journey worker -> separate Matomo HTTPS service / MariaDB database.
+No third-party script executes in the browser. No automatic DOM capture or replay.
+Raw IPs, raw user agents, URLs, query strings, names, document fields and text are
+not accepted as event properties. Browser/device labels are coarse estimates.
+Matomo receives synthetic route URLs and a zero IP, so geographic reporting is
+intentionally unavailable. Existing web/security logging is separate.
+
+ACTIVATION
+ANALYTICS_ENABLED and MATOMO_DELIVERY_ENABLED default false. Configure MATOMO_URL
+(HTTPS origin only), MATOMO_SITE_ID, server-only MATOMO_TOKEN and
+MATOMO_NO_PERSONAL_BACKUPS=true only after the checks below. Tokens never go into
+HTML or JavaScript. Create a dedicated Matomo user with admin permission ONLY on
+the FreeDME site, needed for visitor deletion. Do not use a super-user token.
+Local tests use fakes and do not send events or messages to production.
+
+HOSTING (approved ceiling $20/month; actual creation requires current price check)
+Use a separate Ubuntu Lightsail VM, preferably 2GB RAM, with Docker Compose and
+this directory's deploy/analytics/compose.yaml. Use an attached static IP and
+analytics.freedme.org DNS. No public database port. HTTPS via Caddy. Unique .env
+secrets outside Git, mode 0600. Restrict SSH to operator IP/browser SSH as needed.
+Do not enable instance snapshots or back up Matomo raw logs: external copies
+would otherwise need inclusion in account erasure. This analytics service is
+rebuildable; losing it must not affect the Rails app. Retain approved aggregate
+reports only after checking they contain no visitor/account identifiers.
+Disable Apache access logs (or send to /dev/null) before enabling real collection.
+Pin tested image digests before production upgrades; the compose major tags are
+bootstrap defaults, not immutable releases.
+
+MATOMO SETUP / REQUIRED VERIFICATION
+1. Finish installer; use unique administrator credentials and enable 2FA.
+2. Add the FreeDME site. Enable IP anonymization (zero IP is already sent by Rails).
+3. Disable browser-triggered report archiving. Schedule hourly:
+   docker compose exec -T -u www-data matomo php console core:archive --url=https://analytics.freedme.org/
+   Also schedule daily scheduled-tasks:run for retention maintenance.
+4. Privacy > Anonymize data: automatically delete raw visitor logs older than
+   90 days. Keep aggregate reports, never visitor-level exports, indefinitely.
+5. Keep the Live plugin and visitor profiles/logs ENABLED for this site: Matomo's
+   PrivacyManager.findDataSubjects requires them to find data for deletion.
+   Disable session recording, heatmaps, form capture and custom text dimensions.
+6. Create a disposable visitor via Rails and verify page views/events and zero IP.
+   Verify deletion finds and removes that visitor, and a repeated search is empty.
+   Validate this again after Matomo upgrades. Do not enable production until this
+   real-service contract check passes. Report API behavior varies by version.
+7. Verify HTTPS, retention tasks, consent decline/DNT/GPC, admin-only access,
+   production/test separation, and no credential exposure in logs before enabling.
+
+METRICS AND LIMITS
+/admin/analytics is administrator-only and shows consenting visitor metrics for
+30 days. Matomo provides session durations, navigation and returning visitors.
+Local event deduplication uses a unique key. External delivery is at-most-once:
+claim committed before sending; unknown delivery is not retried, avoiding double
+counts at the expense of possible loss. Local totals are authoritative. Track
+unknown delivery counts. Raw events expire after 90 days even during outages.
+Active time is estimated while the page is visible/focused and there has been
+interaction within 30 seconds. Background tabs are not engagement. Ad blockers,
+blocked scripts, declined consent and new devices cause undercounting. No
+fingerprinting or cross-device identity matching is attempted. On login/logout,
+visitor IDs rotate rather than attaching anonymous history to an account.
+Business events are after-commit callbacks. Reservations and agreed pickup are
+separate. Only actual participant handoff/return confirmations count as success.
+An expired or automatically closed gift does NOT create a handoff event.
+
+CONSENT AND DELETION
+Choice is saved for six months in this browser; visitor cookie lasts 90 days.
+DNT/GPC, bots and staff sessions are excluded. My Account and footer expose
+/analytics/preferences. Declining while signed in disables collection for that
+account's known analytics visitors, but does not erase historical events.
+User-requested account erasure calls the Matomo deletion API for all known
+account visitor IDs before deleting local mappings. API failures block deletion
+completion; never skip the error or falsely mark deletion complete. Deletion
+uses bounded batches and verifies there are no remaining visits. Anonymous
+sessions before sign-in cannot reliably be attributed to a later account.
+Rails managed backups omit raw analytics_events. Visitor mappings remain in
+managed encrypted backups so restores can still locate Matomo data; existing
+account erasure invalidates those backups. Restores MUST run analytics retention
+before activation and must not re-enable collection automatically.
+
+ROLLBACK
+Disable ANALYTICS_ENABLED and MATOMO_DELIVERY_ENABLED and restart web/worker.
+Keep Matomo and its credentials available for outstanding deletion requests.
+Do not drop analytics tables while identifiable Matomo data remains. No Rails
+business flow depends on analytics being available.
+
+HOSTED SETUP STATUS — 7 December 2026
+Separate Lightsail instance: freedme-analytics, us-west-2a, Ubuntu 24.04,
+2 GB / 2 vCPU / 60 GB, approved $12/month plan (budget ceiling $20/month).
+Static IPv4: 52.38.237.38. HTTPS: https://analytics.freedme.org/.
+Matomo 5.14.3, site ID 1. Database is container-private, with no published port.
+Administrator: freedme_admin (info@mobilityexchange.org). Password stored outside
+Git in root-only /opt/freedme-analytics/admin-login.txt on the analytics host.
+Installed image digests are pinned in compose.yaml. Apache access logs go to
+/dev/null; Caddy access logging is disabled. Full IPv4 anonymization is enabled.
+90-day raw-log deletion configured; aggregate report deletion disabled.
+Hourly archiving and daily scheduled tasks installed in /etc/cron.d/freedme-analytics;
+both commands completed successfully. HTTPS login returned 200.
+35 local regression tests / 333 assertions passed.
+PENDING: administrator 2FA, approval/creation of site-scoped Rails service token,
+real-service tracking/deletion contract test, Rails production deployment and
+activation. Production collection remains disabled. No Matomo raw-data backups
+or instance snapshots have been configured.
+
+SERVICE ACCOUNT VERIFIED — 7 December 2026
+User explicitly approved freedme_rails. Created with admin permission on site 1
+only, no superuser access. Secure-only API token stored mode 0600 on analytics
+host at /opt/freedme-analytics/rails-matomo.env; never added to repository.
+Live HTTPS contract test passed: getSitesWithAdminAccess returned only site 1;
+hasSuperUserAccess false; synthetic zero-IP visit tracked and found; deletion
+returned positive counts; repeat visitor search returned an empty array.
+Production Rails still awaits deployment/configuration and activation. This test
+used no actual visitor data. Administrator 2FA remains to be confirmed by owner.
+
+Owner confirmed Matomo administrator 2FA is enabled. Awaiting approval for
+production Rails deployment and opt-in activation; no production tracking yet.
+
+PRODUCTION ACTIVATION — 8 December 2026 UTC
+Owner approved deployment and opt-in activation; administrator 2FA confirmed.
+Rails and worker on mobility-exchange-test deployed with migration 20261207000000.
+ANALYTICS_ENABLED=true; MATOMO_DELIVERY_ENABLED=true. Restricted site-1 token
+transferred via encrypted SSH into .env.hosted (0600); temporary transfer deleted.
+Managed encrypted pre-deployment backup:
+20261208T051255-50d42109-4ea4-4086-85ae-9a14e14af8b6.backup
+Rollback image: freedme-rails-demo:before-analytics-20261208.
+Deployed end-to-end checks passed: CSRF-protected opt-in; no pre-consent events;
+mobile classification; actual Rails -> Matomo delivery; opt-out; administrator
+route rejects anonymous access; exact synthetic test visitor erased remotely and
+locally. Post-activation home/asset/consent checks and DNT/GPC checks passed.
+Public https://www.freedme.org/privacy.html returns 200 with analytics disclosure.
+No database reset, seeding, or SMS configuration changes. Earlier PENDING status
+entries above are historical and superseded by this activation record.

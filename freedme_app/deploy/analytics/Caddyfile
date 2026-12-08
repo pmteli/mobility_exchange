@@ -1,0 +1,6 @@
+{$ANALYTICS_HOST} {
+    # No access logs: client addresses and analytics identifiers are not retained here.
+    header Referrer-Policy no-referrer
+    header X-Content-Type-Options nosniff
+    reverse_proxy matomo:80
+}

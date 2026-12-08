@@ -1,12 +1,27 @@
+<% if @reusable_identity %>
+<div class="reading"><h1>Request this equipment</h1><h2><%= @revision.title %></h2>
+<p>Your previously confirmed identity details will be used. You do not need to upload your document again.</p>
+<%= form_with url: equipment_request_path(@listing), class: "journey-form" do |f| %>
+<%= hidden_field_tag :retry_id, params[:retry_id] %><%= hidden_field_tag :outcome, 'pass' %>
+<%= hidden_field_tag :consent, '1' %><p>By submitting this request, I agree to share my verified name and ZIP code with <%= @listing.donor.display_name %>.</p>
+<%= f.button 'Submit request', class: 'primary' %><%= link_to 'Cancel', equipment_path(@listing), class: 'button-link' %>
+<% end %></div>
+<% else %>
 <% if IdentityDocuments::Intake.enabled? %>
 <div class="reading"><h1>Verify identity for your request</h1><h2><%= @revision.title %></h2>
 <p>Upload a clear utility bill or US government-issued ID showing your first name, last name, residential address and ZIP code. Caregivers must use their own document. A passport without an address is not sufficient.</p>
-<p>Amazon Textract extracts the text. You will review and confirm it before your request is sent. This does not authenticate the document or independently verify your identity.</p>
+<p>The system will read your name and address from the document.</p>
 <%= form_with url: scan_identity_document_path(@listing), multipart: true, class: "journey-form", data: { identity_scan: true, turbo: false } do |f| %>
 <%= hidden_field_tag :retry_id, params[:retry_id] %>
 <%= f.label :document_kind, 'Document type' %><%= f.select :document_kind, [['Utility bill','utility_bill'],['Government-issued ID','government_id']], {}, required: true %>
-<%= f.label :identity_document, 'Document file' %><%= f.file_field :identity_document, accept: 'image/jpeg,image/png,application/pdf,.pdf', required: true %>
-<p>One JPEG, PNG or unlocked single-page PDF, up to 20 MB. For a multi-page bill, save and upload the page showing your name and residential address. PDFs are converted to an image for scanning and private review. Your image is stored encrypted for moderator review and automatically deleted seven days after upload. Extracted name and address fields are stored privately. Only your consented name and ZIP code are shown to this donor.</p>
+<%= f.label :identity_document, 'Document file' %><%= f.file_field :identity_document, accept: 'image/jpeg,image/png', required: true %>
+<div class="equipment-camera-actions" data-identity-camera-actions hidden>
+<button type="button" class="button-link" data-identity-camera-button aria-describedby="identity-camera-help"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4v14H4z"/><circle cx="12" cy="13" r="4"/></svg> Take Photo</button>
+<input type="file" data-identity-camera accept="image/jpeg,image/png" capture="environment" aria-label="Take an identity document photo" hidden>
+<p id="identity-camera-help" class="muted">Photograph the entire document in good light so your name and address are clear. You can also choose an existing JPEG or PNG image above.</p>
+<p data-identity-camera-status role="status" aria-live="polite"></p>
+</div>
+<p>Upload a single image in JPEG or PNG format. PDF documents are not supported. A picture of a driver license or a utility bill clearly showing your name and address is preferable. Any other government issued ID is also acceptable.  Only your name and ZIP code are shown to this donor</p>
 <label class="check"><%= check_box_tag :processing_consent, '1', false, required: true %> I agree to send this document to Amazon Textract for extraction and allow private moderator access for seven days.</label>
 <div class="identity-scan-progress" role="status" aria-live="polite" hidden><span class="identity-scan-spinner" aria-hidden="true"></span><span>Uploading and scanning your document. Please wait and keep this page open.</span></div>
 <%= f.button 'Upload and scan', class: 'primary' %><%= link_to 'Cancel', equipment_path(@listing), class: 'button-link' %>
@@ -17,8 +32,10 @@
 <p class="note"><strong>TEST DATA ONLY</strong> — real uploads are disabled. This test uses your display name, a sample ZIP and a fictional address. No identity document is collected or verified.</p>
 <p>The donor will then see your verified name and ZIP code and decide to approve or decline your request. In this local test, those details are fictional.</p>
 <%= form_with url: equipment_request_path(@listing), class: "journey-form" do |f| %><%= hidden_field_tag :retry_id, params[:retry_id] %>
-<label class="check"><%= check_box_tag :consent, '1', false, required: true %> I consent to share my verified name and ZIP code with <%= @listing.donor.display_name %> (fictional test values).</label>
+<%= hidden_field_tag :consent, '1' %><p>By submitting this request, I agree to share my verified name and ZIP code with <%= @listing.donor.display_name %> (fictional test values).</p>
 <%= f.label :outcome, "Test verification result" %><%= f.select :outcome, [['Pass — submit request to donor','pass'],['Fail — do not send request','fail']] %>
 <%= f.button "Verify and submit request", class: "primary" %><%= link_to "Cancel", equipment_path(@listing), class: "button-link" %><% end %></div>
+
+<% end %>
 
 <% end %>

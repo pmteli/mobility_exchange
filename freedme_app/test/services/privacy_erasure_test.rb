@@ -42,6 +42,7 @@ class PrivacyErasureTest < ActiveSupport::TestCase
       revision_id: exchange.revision_id, exchange_id: exchange.id, document_kind: 'utility_bill', state: 'confirmed',
       image_ciphertext: 'private source', fields_ciphertext: IdentityDocuments::Vault.encrypt({first_name: 'Maya'}.to_json), purge_due_at: 7.days.from_now)
     Journeys::Support.audit(@account, 'view', upload)
+    analytics_visitor = AnalyticsVisitor.create!(account_id: @account.id, token: SecureRandom.hex(8), consented: true, last_seen_at: Time.current)
     before_donor = donor.attributes
     backup = File.join(@directory, 'old.backup')
     File.write(backup, 'old encrypted backup')
@@ -53,6 +54,7 @@ class PrivacyErasureTest < ActiveSupport::TestCase
     assert_equal 'closed_unavailable', exchange.reload.state
     assert_equal 'closed', @account.reload.status
     assert_equal 'Deleted account', @account.display_name
+    refute AnalyticsVisitor.exists?(id: analytics_visitor.id)
     refute AccountContact.exists?(account_id: @account.id)
     refute IdentityDocumentUpload.exists?(id: upload.id)
     refute AuditEvent.exists?(actor_id: @account.id)

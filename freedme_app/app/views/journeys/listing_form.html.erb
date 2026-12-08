@@ -20,10 +20,15 @@
 <% if existing_photos.any? %><div class="photo-choices"><% existing_photos.each do |photo| %><div class="existing-photo"><%= image_tag equipment_photo_path(photo), alt: "Existing equipment photo #{photo.slot}" %><span>Image <%= photo.slot %></span><label class="check"><%= check_box_tag "listing[remove_photo_ids][]", photo.id, Array(@data['remove_photo_ids']).include?(photo.id), id: "remove_photo_#{photo.id}" %> Remove photo <%= photo.slot %></label></div><% end %></div><% end %>
 <%= f.label :photos, existing_photos.any? ? "Add or replace photos" : "Choose equipment photos" %>
 <%= f.file_field :photos, multiple: true, accept: "image/jpeg,image/png", data: {equipment_upload: true}, aria: {describedby: "photo-help photo-upload-error"} %>
+<div class="equipment-camera-actions" data-equipment-camera-actions hidden>
+<button type="button" class="button-link" data-equipment-camera-button aria-describedby="camera-help"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4v14H4z"/><circle cx="12" cy="13" r="4"/></svg> Take Photo</button>
+<input type="file" id="equipment-camera" data-equipment-camera accept="image/jpeg,image/png" capture="environment" aria-label="Take an equipment photo" hidden>
+<p id="camera-help" class="muted">Take one photo at a time, or use Choose Files above to select existing photos. Camera availability depends on your device and browser. Photos must be JPEG or PNG, up to 5 MB each.</p>
+</div>
 <p id="photo-upload-error" class="error-text" role="alert"></p><div class="photo-choices" data-upload-previews></div><div data-photo-errors aria-live="polite"></div>
 <% if flash[:alert] %><small>Your text entries are preserved. Please reselect any new photos before submitting again.</small><% end %>
 </fieldset>
 <% {no_missing_parts_affirmed: 'This equipment is not missing any parts', fully_functional_affirmed: 'This equipment is fully functional', truthfulness_affirmed: 'The above disclosures are truthful to the best of my knowledge'}.each do |key,label| %><label class="check"><%= f.check_box key, checked: [true,'1'].include?(@data[key.to_s]), required: true %> <span><%= label %></span></label><% end %>
-<div class="actions"><%= f.button "Submit for review", class: "primary" %><%= link_to "Cancel and discard edits", activity_path, class: "button-link" %></div><% end %>
+<div class="actions"><%= f.button "Submit for review", class: "primary", data: {equipment_submit: true}, aria: {describedby: "photo-upload-error"} %><%= link_to "Cancel and discard edits", activity_path, class: "button-link" %></div><% end %>
 
 <%= render "shared/location_options" %>
