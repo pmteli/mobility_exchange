@@ -1,0 +1,30 @@
+# Merge with deploy/lightsail/compose.yaml after building the normal Rails image.
+services:
+  web:
+    environment:
+      BACKGROUND_REMOVAL_ENABLED: "true"
+  photo_worker:
+    image: freedme-background-worker:latest
+    build:
+      context: .
+      dockerfile: deploy/background_removal/Dockerfile
+    command: [bin/rails, runner, script/photo_background_worker.rb]
+    env_file: .env.hosted
+    environment:
+      BACKGROUND_REMOVAL_ENABLED: "true"
+      BACKGROUND_REMOVAL_PYTHON: /opt/background/bin/python
+      U2NET_HOME: /opt/models
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - uploads:/app/storage
+    depends_on:
+      db: {condition: service_healthy}
+    mem_limit: 768m
+    cpus: 0.5
+    pids_limit: 64
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777

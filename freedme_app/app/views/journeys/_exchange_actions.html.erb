@@ -1,0 +1,42 @@
+<% inline = local_assigns.fetch(:inline, false) %>
+<% if exchange.paused_reason.present? %>
+  <p class="note">This transaction is paused. Contact FreeDME for assistance before taking further action.</p>
+<% else %>
+<% if exchange.state == 'pending' && exchange.requester_id == current_account.id %><p class="muted">Waiting for the donor to respond to your request.</p><% end %>
+<% if exchange.state == 'pending' %><% if exchange.donor_id == current_account.id %><p>Please respond by <%= exchange.pending_expires_at.in_time_zone('America/Los_Angeles').strftime('%b %-d, %Y %-I:%M %p %Z') %>.</p>
+<section class="panel"><h2>Approve and suggest pickup</h2><%= form_with url: change_transaction_path(exchange), class: "journey-form", namespace: "exchange_#{exchange.id}" do |f| %><%= hidden_field_tag :return_to, "activity", id: nil if inline %><%= hidden_field_tag :event, 'approve', id: nil %><%= f.label :meeting_at, 'Day and time (Pacific Time)' %><%= f.datetime_local_field :meeting_at, required: true %><%= f.label :location, 'Public pickup location' %><%= f.text_field :location, autocomplete: "off", placeholder: "Enter the public meeting place and pickup instructions", required: true, maxlength: 300 %><p class="muted">Suggest a public place and daytime for pickup. Include the venue, address and a clear meeting point.</p><%= f.button 'Approve', class: 'primary' %><% end %><div class="actions"><%= button_to 'Decline', change_transaction_path(exchange), params: {return_to: ("activity" if inline), event: 'decline'} %><%= button_to 'Unavailable', change_transaction_path(exchange), params: {return_to: ("activity" if inline), event: 'unavailable'} %></div></section><% end %><% end %>
+<% if exchange.state == 'reserved' && proposal.nil? %>
+<section class="panel" aria-labelledby="propose-pickup-title-<%= exchange.id %>">
+  <h2 id="propose-pickup-title-<%= exchange.id %>">Propose meeting location and time</h2>
+  <p>Pickup location and time is not yet proposed. Either participant can suggest a public meeting place and time for the other to accept.</p>
+  <%= form_with url: change_transaction_path(exchange), class: "journey-form", namespace: "exchange_#{exchange.id}" do |f| %><%= hidden_field_tag :return_to, "activity", id: nil if inline %>
+    <%= hidden_field_tag :event, 'propose', id: nil %>
+    <%= f.label :meeting_at, 'Day and time (Pacific Time)' %>
+    <%= f.datetime_local_field :meeting_at, required: true %>
+    <%= f.label :location, 'Public pickup location' %>
+    <%= f.text_field :location, autocomplete: "off", placeholder: "Enter the public meeting place and pickup instructions", required: true, maxlength: 300 %>
+    <p class="muted">Choose a public place and meet in daylight while the venue is open.</p>
+    <%= f.button 'Propose meeting location and time', class: 'primary' %>
+  <% end %>
+</section>
+<% end %>
+<% if proposal && %w[offered reserved ready_for_pickup].include?(exchange.state) %><section class="panel"><h2>Suggested handoff</h2><p>Proposed by <%= Account.find(proposal.proposed_by).display_name %></p><p><%= proposal.meeting_at.in_time_zone('America/Los_Angeles').strftime('%b %-d, %Y %-I:%M %p %Z') %><br><%= local_text(proposal.public_location_ciphertext) %></p>
+<% if HandoffAcceptance.exists?(proposal_id: proposal.id) %><span class="badge">HANDOFF ARRANGEMENT ACCEPTED</span><% elsif proposal.proposed_by != current_account.id %><%= button_to 'Accept suggested handoff', change_transaction_path(exchange), params: {return_to: ("activity" if inline), event: 'accept', proposal_id: proposal.id}, class: 'primary' %><% else %><p>Waiting for the other participant to respond.</p><% end %>
+<% if !HandoffAcceptance.exists?(exchange_id: exchange.id) && (exchange.state == 'reserved' || exchange.requester_id == current_account.id) %><details><summary class="button-link">Suggest a different day/time or location</summary><%= form_with url: change_transaction_path(exchange), class: "journey-form", namespace: "exchange_#{exchange.id}" do |f| %><%= hidden_field_tag :return_to, "activity", id: nil if inline %><%= hidden_field_tag :event, 'propose', id: nil %><%= hidden_field_tag :proposal_id, proposal.id, id: nil %><%= f.label :meeting_at, 'Day and time (Pacific Time)' %><%= f.datetime_local_field :meeting_at, value: [proposal.meeting_at, Time.current].max.in_time_zone('America/Los_Angeles').strftime('%Y-%m-%dT%H:%M'), required: true %><%= f.label :location, 'Public pickup location' %><%= f.text_field :location, autocomplete: "off", placeholder: "Enter the public meeting place and pickup instructions", value: local_text(proposal.public_location_ciphertext), required: true, maxlength: 300 %><p class="muted">Suggest a public place and daytime for pickup. Include the venue, address and a clear meeting point.</p><%= f.button 'Send suggestion', class: 'primary' %><% end %></details><% end %></section><% end %>
+<% if %w[offered reserved ready_for_pickup].include?(exchange.state) %><div class="note<%= ' safety-warning' if exchange.state == 'offered' %>"><div class="safety-warning-heading"><% if exchange.state == 'offered' %><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.5 2.2 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.8-2.5L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v5m0 3h.01"/></svg><% end %><strong>Safe Handoff</strong></div><p>Choose a public, nonresidential place and meet in daylight while the venue is open. You and the donor arrange pickup; FreeDME does not arrange transportation.</p><p>FreeDME is not responsible for any travel related issues, incidents, no-shows or unsuccessful transfer of equipment for any other reasons.</p></div><% end %>
+<div class="actions"><% if %w[reserved ready_for_pickup].include?(exchange.state) %><% pickup_agreed = proposal && HandoffAcceptance.exists?(proposal_id: proposal.id, exchange_id: exchange.id) %>
+<% handoff_ready = pickup_agreed && proposal.meeting_at < Time.current %>
+<%= button_to 'Confirm actual handoff', change_transaction_path(exchange), params: {return_to: ("activity" if inline), event: 'handoff'}, class: 'primary', disabled: !handoff_ready, aria: { describedby: ("handoff-timing-help-#{exchange.id}" unless handoff_ready) } %>
+<% unless handoff_ready %><p id="handoff-timing-help-<%= exchange.id %>" class="muted"><% if pickup_agreed %>You can confirm the actual handoff after the agreed pickup time: <%= proposal.meeting_at.in_time_zone('America/Los_Angeles').strftime('%b %-d, %Y %-I:%M %p %Z') %>. Refresh this page after that time to enable this button.<% else %>Agree on a pickup time and location before confirming handoff.<% end %></p><% end %><% end %>
+<% if exchange.state == 'loaned' %><p>Loan until <%= revision.loan_until %></p><%= button_to 'Confirm equipment returned', change_transaction_path(exchange), params: {return_to: ("activity" if inline), event: 'return'}, class: 'primary' %><% end %>
+</div>
+<% if %w[pending offered reserved ready_for_pickup].include?(exchange.state) %>
+<section class="note" aria-label="Cancellation options">
+  <%= button_to 'Cancel request / offer', change_transaction_path(exchange), params: {return_to: ("activity" if inline), event: 'cancel'}, aria: { describedby: "cancel-help-#{exchange.id}" } %>
+  <p id="cancel-help-<%= exchange.id %>"><% if current_account.id == exchange.requester_id %>Cancel this request and notify the donor. The equipment becomes available for another recipient.<% else %>Cancel this request or offer and notify the recipient. The equipment becomes unavailable until you confirm it is available again.<% end %></p>
+  <p>Cancelling also withdraws the donor’s permission to access the recipient’s shared identity details for this request. It does not delete the account or identity verification records, or recall information the donor has already seen.</p>
+</section>
+<% end %>
+
+
+<% end %>

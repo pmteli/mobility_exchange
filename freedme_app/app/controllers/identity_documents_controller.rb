@@ -2,7 +2,6 @@ class IdentityDocumentsController < AuthenticatedController
   before_action -> { Journeys::Support.active!(current_account) }
   rescue_from Journeys::Error, with: :scan_error
   def create
-    raise Journeys::Error, 'Consent to document processing is required.' unless params[:processing_consent] == '1'
     workflow = Journeys::Workflow.new(current_account)
     workflow.member!
     listing = Listing.find(params[:id])

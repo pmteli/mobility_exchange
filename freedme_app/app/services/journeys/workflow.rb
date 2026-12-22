@@ -1,6 +1,6 @@
 module Journeys
   class Workflow
-    ACTIVE = %w[pending offered reserved loaned].freeze
+    ACTIVE = %w[pending offered reserved ready_for_pickup loaned].freeze
     def initialize(actor)
       Support.guard!
       @actor = actor
@@ -32,6 +32,12 @@ module Journeys
       data = attributes.symbolize_keys
       %i[title description public_locality].each { |key| raise Error, "#{key.to_s.humanize} is required." if data[key].to_s.strip.empty? }
       raise Error, "Title must be at most 120 characters." if data[:title].length > 120
+      if id.nil?
+        title_key = ApplicationRecord.connection.quote(data[:title].strip.downcase)
+        if ApplicationRecord.connection.select_value("SELECT 1 FROM freedme.equipment_title_claims WHERE normalized_title = #{title_key} LIMIT 1")
+          raise Error, "An equipment item with this name already exists. Please choose a different equipment name."
+        end
+      end
       raise Error, "Description must be at most 4000 characters." if data[:description].length > 4000
       %i[no_missing_parts_affirmed fully_functional_affirmed truthfulness_affirmed].each do |key|
         raise Error, "Confirm all required disclosures." unless data[key] == "1"
@@ -68,6 +74,11 @@ module Journeys
           condition_description: data[:condition_code].humanize, no_missing_parts_affirmed: true, fully_functional_affirmed: true,
           modifications: "See description", cleaning_status: "Self-reported", pickup_availability: ListingRevision.find_by(id: source_revision_id)&.pickup_availability || "To be arranged after approval.",
           free_item_affirmed: true, truthfulness_affirmed: true, submitted_at: Time.current)
+        # A concurrent submission may have claimed the name after the initial check.
+        # Roll back the entire donation instead of silently accepting a suffixed name.
+        if id.nil? && revision.title != data[:title].strip
+          raise Error, "An equipment item with this name already exists. Please choose a different equipment name."
+        end
         photo_data.each_with_index { |photo, index| ListingPhoto.create!(**photo, revision_id: revision.id, slot: index + 1) }
         listing.update!(current_revision_id: revision.id, status: "pending_review")
         ListingReviewAlert.enqueue!(revision)
@@ -80,6 +91,34 @@ module Journeys
     rescue StandardError
       Array(prepared_photos).each { |photo| FileUtils.rm_f(EquipmentMedia::Photos.path(photo[:sanitized_object_key])) }
       raise
+    end
+    def delete_listing_photo!(listing_id, photo_id)
+      staff!
+      listing = Listing.find(listing_id)
+      key = nil
+      listing.with_lock do
+        raise Error, "Only photos awaiting listing review can be deleted here." unless listing.status == "pending_review"
+        Support.active!(listing.donor, listing)
+        old = ListingRevision.find(listing.current_revision_id)
+        photos = ListingPhoto.where(revision_id: old.id).order(:slot).to_a
+        photo = photos.find { |item| item.id.to_s == photo_id.to_s }
+        raise Error, "Photo is no longer part of this submission. Reload the review." unless photo
+        raise Error, "Keep at least one photo. Reject the listing if all photos need replacing." if photos.length <= 1
+        # Advance the revision so concurrent donor edits or approvals cannot restore
+        # the removed photo from a stale copy of the submission.
+        revision = ListingRevision.create!(old.attributes.except("id", "created_at", "revision_no").merge(revision_no: listing.revisions.maximum(:revision_no).to_i + 1))
+        photos.reject { |item| item.id == photo.id }.each_with_index do |item, index|
+          ListingPhoto.create!(**EquipmentMedia::Photos.copy(item), revision_id: revision.id, slot: index + 1)
+        end
+        key = photo.sanitized_object_key
+        Support.audit(@actor, "listing_photo_deleted", photo)
+        photo.destroy!
+        listing.update!(current_revision_id: revision.id)
+      end
+      if key != "simulation/equipment-placeholder.png" && !ListingPhoto.exists?(sanitized_object_key: key)
+        FileUtils.rm_f(EquipmentMedia::Photos.path(key))
+      end
+      listing
     end
     def review!(id, decision, reason)
       staff!
@@ -123,7 +162,11 @@ module Journeys
           listing.update!(status: "rejected")
         end
         Support.audit(@actor, "listing_#{decision}", listing)
-        Support.notify(listing.donor, decision == "approve" ? "listing_published" : "listing_rejected", { item_title: old.title })
+        parameters = { item_title: old.title }
+        if decision == "reject"
+          parameters[:rejection_comment] = reason.present? ? I18n.t!("sms.listing_rejection_comment", comment: reason) : ""
+        end
+        Support.notify(listing.donor, decision == "approve" ? "listing_published" : "listing_rejected", parameters)
       end
       listing
     end
@@ -162,7 +205,7 @@ module Journeys
         end
         now = Time.current
         result = Exchange.create!(listing_id: listing.id, donor_id: listing.donor_id, requester_id: @actor.id, revision_id: revision.id,
-          requested_at: now, pending_reminder_at: now+24.hours, pending_expires_at: now+48.hours, idempotency_key: SecureRandom.uuid,
+          requested_at: now, pending_reminder_at: now+24.hours, pending_expires_at: now+24.hours, idempotency_key: SecureRandom.uuid,
           proposed_start_date: revision.offer_kind == "loan" ? Date.current : nil, proposed_end_date: revision.loan_until)
         DisclosureGrant.create!(exchange_id: result.id, evidence_id: evidence.id, consented_by: @actor.id, donor_id: listing.donor_id,
           consent_policy_id: policy.id, allowed_fields: %w[first_name last_name zip_code], expires_at: evidence.valid_until)
@@ -217,6 +260,7 @@ module Journeys
           event(exchange, action == "decline" ? "declined" : "unavailable")
           Support.notify(exchange.requester, action == "decline" ? "request_declined" : "item_unavailable", {item_title: title(exchange)})
         when "accept", "propose"
+          raise Error, "The handoff arrangement has been accepted. Pickup time and location cannot be changed." if exchange.state == "ready_for_pickup"
           raise Error, "This offer is no longer active." unless %w[offered reserved].include?(exchange.state)
           if exchange.state == "offered"
             raise Error, "Only the recipient can accept or counter the offer." unless recipient
@@ -224,20 +268,25 @@ module Journeys
             listing.update!(status: "reserved")
             event(exchange, "reserved")
           end
-          latest = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first!
-          raise Error, "The proposal has changed. Reload and review it." unless latest.id == data[:proposal_id]
+          latest = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first
+          if latest
+            raise Error, "The proposal has changed. Reload and review it." unless latest.id == data[:proposal_id]
+          elsif action != "propose" || data[:proposal_id].present?
+            raise Error, "No pickup arrangement is available to accept. Please propose a time and location."
+          end
           if action == "propose" && HandoffAcceptance.exists?(exchange_id: exchange.id)
             raise Error, "The handoff arrangement has been accepted. Pickup time and location cannot be changed."
           end
           if action == "accept"
             HandoffAcceptance.create!(proposal_id: latest.id, exchange_id: exchange.id, accepted_by: @actor.id)
+            exchange.reload
             Support.notify(donor ? exchange.requester : exchange.donor, "handoff_accepted")
           else
             proposal!(exchange, data[:meeting_at], data[:location])
             Support.notify(donor ? exchange.requester : exchange.donor, "handoff_proposed")
           end
         when "handoff"
-          raise Error, "Handoff can only be confirmed once from Reserved." unless exchange.state == "reserved"
+          raise Error, "Handoff can only be confirmed once from Ready for Pickup." unless exchange.state == "ready_for_pickup"
           pickup = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first
           unless pickup && HandoffAcceptance.exists?(proposal_id: pickup.id, exchange_id: exchange.id)
             raise Error, "Agree on a pickup time and location before confirming handoff."
@@ -256,12 +305,17 @@ module Journeys
           event(exchange, "return_confirmed")
           Support.notify(donor ? exchange.requester : exchange.donor, "return_confirmed", { item_title: title(exchange) })
         when "cancel", "revoke"
-          raise Error, "Cancellation/consent revocation is unavailable after handoff." unless %w[pending offered reserved].include?(exchange.state)
+          raise Error, "Cancellation/consent revocation is unavailable after handoff." unless %w[pending offered reserved ready_for_pickup].include?(exchange.state)
           raise Error, "Only the recipient can revoke consent." if action == "revoke" && !recipient
           exchange.update!(state: "cancelled", closed_at: Time.current, closure_reason: action)
-          DisclosureGrant.where(exchange_id: exchange.id, revoked_at: nil).update_all(revoked_at: Time.current) if action == "revoke"
-          listing.update!(status: "unavailable")
+          DisclosureGrant.where(exchange_id: exchange.id, revoked_at: nil).update_all(revoked_at: Time.current)
           event(exchange, "cancelled")
+          if recipient
+            listing.update!(status: "available", availability_valid_until: 30.days.from_now,
+              allocation_generation: listing.allocation_generation + 1)
+          else
+            listing.update!(status: "unavailable")
+          end
           ModeratorTask.where(exchange_id: exchange.id, state: %w[open in_progress]).update_all(state: "cancelled", resolved_at: Time.current)
           Support.notify(donor ? exchange.requester : exchange.donor, "request_cancelled", { item_title: title(exchange) })
         when "hide"
@@ -280,7 +334,7 @@ module Journeys
       raise Error, "Confirm that you still have the equipment and it is available." unless confirmed == "1"
       listing.with_lock do
         Support.active!(@actor, listing)
-        raise Error, "Only unavailable equipment can be reopened." unless listing.status == "unavailable"
+        raise Error, "Only unavailable or withdrawn equipment can be reopened." unless %w[unavailable withdrawn].include?(listing.status)
         listing.update!(status: "available", last_possession_confirmed_at: [Time.current, listing.updated_at + Rational(1, 1000)].max, availability_valid_until: 30.days.from_now,
           allocation_generation: listing.allocation_generation+1)
         Support.audit(@actor, "listing_reopened", listing)

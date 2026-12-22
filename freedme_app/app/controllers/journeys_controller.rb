@@ -5,7 +5,14 @@ class JourneysController < AuthenticatedController
     @roles = AccountRole.where(account_id: current_account.id).pluck(:role)
     @backup_status = Privacy::ManagedBackup.status if @roles.include?("administrator")
     @listings = Listing.where(donor_id: current_account.id).newest_first
-    @exchanges = Exchange.where("donor_id=? OR requester_id=?", current_account.id, current_account.id).order(requested_at: :desc)
+    rejected_revisions = @listings.where(status: "rejected").select(:current_revision_id)
+    @rejection_comments = ListingReview.where(revision_id: rejected_revisions, decision: "rejected")
+      .order(reviewed_at: :asc, id: :asc).pluck(:revision_id, :reason).to_h
+    # FR042: one current transaction per item, scoped to this participant.
+    latest_ids = Exchange.where("donor_id=? OR requester_id=?", current_account.id, current_account.id)
+      .select("DISTINCT ON (listing_id) id").order(:listing_id, requested_at: :desc, id: :desc)
+    # Filter after choosing the latest transaction so older requests do not reappear.
+    @exchanges = Exchange.where(id: latest_ids).where.not(state: %w[completed closed_unavailable]).order(requested_at: :desc, id: :desc)
     @exchanges = @exchanges.where.not(id: ExchangeDisplayPreference.where(account_id: current_account.id).where.not(hidden_at: nil).select(:exchange_id))
     @questions = EquipmentQuestion.where("donor_id=? OR requester_id=?", current_account.id, current_account.id).order(asked_at: :desc).group_by(&:listing_id)
     @reviews = Listing.where(status: "pending_review").newest_first if @roles.include?("moderator")
@@ -44,6 +51,12 @@ class JourneysController < AuthenticatedController
     flash.now[:alert] = error.message
     render :listing_form, status: :unprocessable_entity
   end
+  def delete_listing_photo
+    @workflow.delete_listing_photo!(params[:id], params[:photo_id])
+    redirect_to activity_path(review: params[:id], anchor: "panel-review"), notice: "Photo deleted from the submission. Review the remaining photos before approving."
+  rescue Journeys::Error => error
+    redirect_to activity_path(anchor: "panel-review"), alert: error.message
+  end
   def review
     @workflow.review!(params[:id], params[:decision], params[:reason])
     redirect_to activity_path, notice: "Review saved."
@@ -56,16 +69,17 @@ class JourneysController < AuthenticatedController
   def create_request
     result = @workflow.request!(params[:id], consent: params[:consent], outcome: params[:outcome], retry_id: params[:retry_id])
     if result.is_a?(RequestIntent)
-      redirect_to new_equipment_request_path(params[:id]), alert: "We are unable to verify your identity or location with the document you uploaded. Please upload a utility bill or a government issued id showing your name and address to verify your identity and location."
+      redirect_to new_equipment_request_path(params[:id]), alert: "We are unable to verify your identity or location with the document you uploaded. Please upload a government-issued ID showing your name and address to verify your identity and location."
     else
       redirect_to transaction_path(result), notice: "Your request was sent to the donor."
     end
   end
   def transaction
     @exchange = @workflow.exchange!(params[:id])
+    @history = Journeys::TransactionHistory.steps(@exchange)
     @revision = ListingRevision.find(@exchange.revision_id)
     @proposal = HandoffProposal.where(exchange_id: @exchange.id).order(revision: :desc).first
-    if @exchange.donor_id == current_account.id && %w[pending offered reserved].include?(@exchange.state)
+    if @exchange.donor_id == current_account.id && %w[pending offered reserved ready_for_pickup].include?(@exchange.state)
       sql = ApplicationRecord.sanitize_sql_array(["SELECT field_name, encode(value_ciphertext, 'base64') AS ciphertext FROM freedme.read_donor_identity(?, ?)", current_account.id, @exchange.id])
       # The database function audits access and returns only granted name/ZIP fields.
       confirmed_upload = IdentityDocumentUpload.find_by(exchange_id: @exchange.id, state: 'confirmed')
@@ -76,7 +90,16 @@ class JourneysController < AuthenticatedController
   end
   def change
     @workflow.change!(params[:id], params[:event], params.permit(:meeting_at, :location, :proposal_id).to_h.symbolize_keys)
-    redirect_to transaction_path(params[:id]), notice: "Action saved."
+    redirect_to(params[:return_to] == "activity" ? activity_path(anchor: "panel-requests") : transaction_path(params[:id]), notice: "Action saved.")
+  end
+  def withdraw_listing
+    Journeys::ListingRemoval.withdraw!(current_account, params[:id])
+    redirect_to activity_path(anchor: "panel-inventory"), notice: "Equipment withdrawn. It is no longer available for new requests."
+  end
+  def delete_listing
+    raise Journeys::Error, "Confirm permanent deletion before continuing." unless params[:confirmed] == "1"
+    Journeys::ListingRemoval.delete!(current_account, params[:id])
+    redirect_to activity_path(anchor: "panel-inventory"), notice: "Equipment and its photos deleted."
   end
   def reopen
     @workflow.reopen!(params[:id], params[:confirmed])

@@ -1,0 +1,21 @@
+<% groups = exchanges.group_by { |exchange| Journeys::Workflow::ACTIVE.include?(exchange.state) ? "active" : exchange.state } %>
+<% request_tabs = [["active", "Currently active requests"], ["cancelled", "Cancelled requests"], ["expired", "Expired requests"]] %>
+<div class="donor-tabs journey-tabs" role="tablist" aria-label="Request status">
+  <% request_tabs.each_with_index do |(status, label), index| %>
+    <button type="button" role="tab" id="tab-requests-<%= status %>" aria-controls="panel-requests-<%= status %>" aria-selected="<%= index.zero? %>" tabindex="<%= index.zero? ? 0 : -1 %>" data-action="journey-tab"><%= label %> (<%= groups.fetch(status, []).size %>)</button>
+  <% end %>
+</div>
+<% request_tabs.each_with_index do |(status, label), index| %>
+  <section role="tabpanel" id="panel-requests-<%= status %>" aria-labelledby="tab-requests-<%= status %>" <%= "hidden" unless index.zero? %>>
+    <% items = groups.fetch(status, []) %>
+    <% if items.empty? %><p>No <%= status %> requests.</p><% end %>
+    <%= render partial: "exchange_card", collection: items, as: :exchange %>
+  </section>
+<% end %>
+<% history = exchanges.reject { |exchange| (Journeys::Workflow::ACTIVE + %w[cancelled expired]).include?(exchange.state) } %>
+<% if history.any? %>
+  <section aria-labelledby="request-history-heading" id="request-history">
+    <h3 id="request-history-heading">Other History</h3>
+    <%= render partial: "exchange_card", collection: history, as: :exchange %>
+  </section>
+<% end %>

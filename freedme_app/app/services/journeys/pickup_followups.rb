@@ -4,11 +4,11 @@ module Journeys
   class PickupFollowups
     def self.run!
       Support.guard!
-      Exchange.where(state: "reserved", paused_reason: nil).find_each do |exchange|
+      Exchange.where(state: "ready_for_pickup", paused_reason: nil).find_each do |exchange|
         listing = Listing.find(exchange.listing_id)
         listing.with_lock do
           exchange.lock!
-          next unless exchange.state == "reserved" && exchange.paused_reason.nil?
+          next unless exchange.state == "ready_for_pickup" && exchange.paused_reason.nil?
           next if ExchangeEvent.where(exchange_id: exchange.id, event_type: "handoff_confirmed").exists?
           next if Restriction.where(released_at: nil).where(
             "listing_id = ? OR account_id IN (?)", listing.id, [exchange.donor_id, exchange.requester_id]

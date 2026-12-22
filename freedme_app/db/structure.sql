@@ -18,6 +18,50 @@ CREATE SCHEMA freedme;
 
 
 --
+-- Name: assign_equipment_title(); Type: FUNCTION; Schema: freedme; Owner: -
+--
+
+CREATE FUNCTION freedme.assign_equipment_title() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'freedme', 'pg_catalog'
+    AS $$
+BEGIN
+  NEW.title := claim_equipment_title(NEW.listing_id, NEW.title);
+  RETURN NEW;
+END $$;
+
+
+--
+-- Name: claim_equipment_title(uuid, text); Type: FUNCTION; Schema: freedme; Owner: -
+--
+
+CREATE FUNCTION freedme.claim_equipment_title(owner_id uuid, requested_title text) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO 'freedme', 'pg_catalog'
+    AS $$
+DECLARE
+  base text := btrim(requested_title);
+  candidate text := left(base, 120);
+  suffix text;
+  n integer := 0;
+  claimed_by uuid;
+BEGIN
+  IF base IS NULL OR base = '' THEN RAISE EXCEPTION 'Equipment title is required'; END IF;
+  LOOP
+    INSERT INTO equipment_title_claims(normalized_title, listing_id)
+      VALUES (lower(candidate), owner_id)
+      ON CONFLICT (normalized_title) DO UPDATE
+        SET listing_id = equipment_title_claims.listing_id
+      RETURNING listing_id INTO claimed_by;
+    IF claimed_by = owner_id THEN RETURN candidate; END IF;
+    n := n + 1;
+    suffix := '_' || n;
+    candidate := left(base, 120 - length(suffix)) || suffix;
+  END LOOP;
+END $$;
+
+
+--
 -- Name: enqueue_handoff_followups(timestamp with time zone); Type: FUNCTION; Schema: freedme; Owner: -
 --
 
@@ -29,7 +73,7 @@ DECLARE n integer;
 BEGIN
  INSERT INTO moderator_tasks(exchange_id,kind,due_at)
  SELECT e.id,'unconfirmed_handoff',e.reserved_at+interval '168 hours' FROM exchanges e
- WHERE e.state='reserved' AND e.reserved_at+interval '168 hours'<=as_of
+ WHERE e.state IN ('reserved','ready_for_pickup') AND e.reserved_at+interval '168 hours'<=as_of
  AND NOT EXISTS(SELECT 1 FROM exchange_events v WHERE v.exchange_id=e.id AND v.event_type='handoff_confirmed')
  ON CONFLICT(exchange_id,kind) DO NOTHING;
  GET DIAGNOSTICS n=ROW_COUNT; RETURN n;
@@ -62,6 +106,11 @@ CREATE FUNCTION freedme.frozen_revision() RETURNS trigger
     SET search_path TO 'freedme', 'pg_catalog'
     AS $$
 BEGIN
+ IF TG_OP='DELETE' AND EXISTS (
+   SELECT 1 FROM listings l WHERE l.id=OLD.listing_id AND l.status='withdrawn'
+     AND l.donor_id::text=current_setting('freedme.deleting_listing_owner', true)
+     AND NOT EXISTS (SELECT 1 FROM exchanges e WHERE e.listing_id=l.id)
+ ) THEN RETURN OLD; END IF;
  IF OLD.submitted_at IS NOT NULL THEN
   RAISE EXCEPTION 'Submitted revisions are immutable; create a new revision';
  END IF;
@@ -97,7 +146,8 @@ BEGIN
   IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
    (OLD.state='pending' AND NEW.state IN ('offered','declined','expired','cancelled','closed_unavailable')) OR
    (OLD.state='offered' AND NEW.state IN ('reserved','expired','cancelled','closed_unavailable')) OR
-   (OLD.state='reserved' AND NEW.state IN ('loaned','completed','cancelled','closed_unavailable')) OR
+   (OLD.state='reserved' AND NEW.state IN ('ready_for_pickup','cancelled','closed_unavailable')) OR
+   (OLD.state='ready_for_pickup' AND NEW.state IN ('loaned','completed','cancelled','closed_unavailable')) OR
    (OLD.state='loaned' AND NEW.state IN ('completed','closed_unavailable'))
   ) THEN RAISE EXCEPTION 'Invalid exchange transition: % to %',OLD.state,NEW.state; END IF;
   IF NEW.state='offered' AND OLD.state='pending' AND now()>=OLD.pending_expires_at THEN
@@ -107,13 +157,17 @@ BEGIN
    RAISE EXCEPTION 'Offer expired';
   END IF;
  END IF;
- IF NEW.state IN ('pending','offered','reserved','loaned') THEN
+ IF NEW.state IN ('pending','offered','reserved','ready_for_pickup','loaned') THEN
   IF EXISTS(SELECT 1 FROM restrictions WHERE released_at IS NULL AND (listing_id=l.id OR account_id IN (NEW.donor_id,NEW.requester_id)))
     OR EXISTS(SELECT 1 FROM accounts WHERE id IN (NEW.donor_id,NEW.requester_id) AND status<>'active') THEN
    -- Holds can be imposed after allocation; closure remains possible.
    RAISE EXCEPTION 'Account or listing restriction blocks allocation progression';
   END IF;
  END IF;
+ IF NEW.state='ready_for_pickup' AND NOT EXISTS (
+   SELECT 1 FROM handoff_acceptances ha JOIN handoff_proposals hp ON hp.id=ha.proposal_id
+   WHERE ha.exchange_id=NEW.id AND hp.revision=(SELECT max(revision) FROM handoff_proposals WHERE exchange_id=NEW.id)
+ ) THEN RAISE EXCEPTION 'Ready for pickup requires an accepted current arrangement'; END IF;
  IF r.offer_kind='gift' AND (NEW.requested_loan_days IS NOT NULL OR NEW.state='loaned') THEN
   RAISE EXCEPTION 'Gifts do not carry loan periods or loaned state';
  ELSIF r.offer_kind='loan' THEN
@@ -211,12 +265,21 @@ BEGIN
  OR NOT EXISTS(SELECT 1 FROM accounts WHERE id=NEW.donor_id AND status='active') THEN
   RAISE EXCEPTION 'Restricted item or owner cannot publish';
  END IF;
- IF EXISTS(SELECT 1 FROM exchanges WHERE listing_id=NEW.id AND state IN ('pending','offered','reserved','loaned')) THEN
+ IF EXISTS(SELECT 1 FROM exchanges WHERE listing_id=NEW.id AND state IN ('pending','offered','reserved','ready_for_pickup','loaned')) THEN
   RAISE EXCEPTION 'Prior allocation must be closed before reopening';
  END IF;
  IF TG_OP='UPDATE' AND OLD.status IN ('reserved','loaned','unavailable','donated','withdrawn') THEN
-  IF NEW.last_possession_confirmed_at IS NULL OR NEW.last_possession_confirmed_at <= OLD.updated_at
-    OR NEW.allocation_generation <= OLD.allocation_generation THEN
+  -- Recipient cancellation before handoff releases the current reservation (FR025 amendment).
+  IF NEW.allocation_generation <= OLD.allocation_generation OR
+    ((NEW.last_possession_confirmed_at IS NULL OR NEW.last_possession_confirmed_at <= OLD.updated_at)
+     AND NOT (OLD.status='reserved' AND EXISTS (
+       SELECT 1 FROM exchanges e JOIN exchange_events ev ON ev.exchange_id=e.id
+       WHERE e.listing_id=NEW.id AND e.revision_id=NEW.approved_revision_id
+         AND e.state='cancelled' AND e.closure_reason IN ('cancel','revoke') AND e.closed_at>=OLD.updated_at
+         AND ev.event_type='cancelled' AND ev.actor_id=e.requester_id
+         AND NOT EXISTS (SELECT 1 FROM exchange_events handoff
+           WHERE handoff.exchange_id=e.id AND handoff.event_type='handoff_confirmed')
+     ))) THEN
    RAISE EXCEPTION 'Reopening requires fresh owner possession affirmation and link-generation increment';
   END IF;
  END IF;
@@ -237,12 +300,26 @@ DECLARE ex exchanges;
 BEGIN
  SELECT * INTO ex FROM exchanges WHERE id=NEW.exchange_id FOR UPDATE;
  IF NEW.event_type='handoff_confirmed' THEN
-  IF NEW.actor_id IS NULL OR NEW.actor_id NOT IN(ex.donor_id,ex.requester_id) OR ex.state NOT IN('reserved','loaned','completed')
+  IF NEW.actor_id IS NULL OR NEW.actor_id NOT IN(ex.donor_id,ex.requester_id) OR ex.state NOT IN('reserved','ready_for_pickup','loaned','completed')
   THEN RAISE EXCEPTION 'Only a participant may confirm a reserved handoff'; END IF;
  ELSIF NEW.event_type='return_confirmed' THEN
   IF (NEW.actor_id IS NULL OR NEW.actor_id NOT IN(ex.donor_id,ex.requester_id)) OR ex.state NOT IN('loaned','completed')
   THEN RAISE EXCEPTION 'Only an authorized participant may confirm loan return'; END IF;
  END IF;
+ RETURN NEW;
+END $$;
+
+
+--
+-- Name: mark_pickup_ready(); Type: FUNCTION; Schema: freedme; Owner: -
+--
+
+CREATE FUNCTION freedme.mark_pickup_ready() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'freedme', 'pg_catalog'
+    AS $$
+BEGIN
+ UPDATE exchanges SET state='ready_for_pickup' WHERE id=NEW.exchange_id AND state='reserved';
  RETURN NEW;
 END $$;
 
@@ -271,7 +348,7 @@ BEGIN
  JOIN exchanges e ON e.id=g.exchange_id JOIN identity_evidence v ON v.id=g.evidence_id
  WHERE e.id=requested_exchange AND e.donor_id=actor AND g.donor_id=actor
  AND g.consented_by=e.requester_id AND v.submitted_by=e.requester_id
- AND e.state IN('pending','offered','reserved','loaned') AND e.paused_reason IS NULL
+ AND e.state IN('pending','offered','reserved','ready_for_pickup','loaned') AND e.paused_reason IS NULL
  AND g.revoked_at IS NULL AND g.expires_at>now() AND v.review_state='approved' AND v.valid_until>now()
  ORDER BY g.granted_at DESC,g.id DESC LIMIT 1;
  permitted:=FOUND;
@@ -304,7 +381,7 @@ BEGIN
    RETURN NULL;
  END IF;
  SELECT * INTO e FROM exchanges WHERE id=NEW.id;
- IF e.state NOT IN ('pending','offered','reserved') THEN RETURN NULL; END IF;
+ IF e.state NOT IN ('pending','offered','reserved','ready_for_pickup') THEN RETURN NULL; END IF;
  IF NOT EXISTS(SELECT 1 FROM disclosure_grants g JOIN identity_evidence v ON v.id=g.evidence_id
   JOIN policy_versions p ON p.id=g.consent_policy_id
   WHERE g.exchange_id=e.id AND g.donor_id=e.donor_id AND g.consented_by=e.requester_id
@@ -550,7 +627,7 @@ CREATE TABLE freedme.exchanges (
     proposed_end_date date,
     requested_at timestamp with time zone DEFAULT now() NOT NULL,
     pending_reminder_at timestamp with time zone DEFAULT (now() + '24:00:00'::interval) NOT NULL,
-    pending_expires_at timestamp with time zone DEFAULT (now() + '48:00:00'::interval) NOT NULL,
+    pending_expires_at timestamp with time zone DEFAULT (now() + '24:00:00'::interval) NOT NULL,
     offered_at timestamp with time zone,
     offer_expires_at timestamp with time zone,
     reserved_at timestamp with time zone,
@@ -562,17 +639,17 @@ CREATE TABLE freedme.exchanges (
     CONSTRAINT exchanges_check CHECK ((donor_id <> requester_id)),
     CONSTRAINT exchanges_check1 CHECK ((pending_reminder_at = (requested_at + '24:00:00'::interval))),
     CONSTRAINT exchanges_check10 CHECK (((proposed_end_date IS NULL) OR ((proposed_start_date IS NOT NULL) AND (proposed_end_date >= proposed_start_date)))),
-    CONSTRAINT exchanges_check2 CHECK ((pending_expires_at = (requested_at + '48:00:00'::interval))),
+    CONSTRAINT exchanges_check2 CHECK (((pending_expires_at = (requested_at + '24:00:00'::interval)) OR ((state <> 'pending'::text) AND (pending_expires_at = (requested_at + '48:00:00'::interval))))),
     CONSTRAINT exchanges_check3 CHECK (((offered_at IS NULL) = (offer_expires_at IS NULL))),
     CONSTRAINT exchanges_check4 CHECK ((offer_expires_at = (offered_at + '24:00:00'::interval))),
-    CONSTRAINT exchanges_check5 CHECK (((state <> ALL (ARRAY['offered'::text, 'reserved'::text, 'loaned'::text, 'completed'::text])) OR (offered_at IS NOT NULL))),
+    CONSTRAINT exchanges_check5 CHECK (((state <> ALL (ARRAY['offered'::text, 'reserved'::text, 'ready_for_pickup'::text, 'loaned'::text, 'completed'::text])) OR (offered_at IS NOT NULL))),
     CONSTRAINT exchanges_check6 CHECK (((offered_at IS NULL) OR (offered_at >= requested_at))),
-    CONSTRAINT exchanges_check7 CHECK (((state <> ALL (ARRAY['reserved'::text, 'loaned'::text, 'completed'::text])) OR (reserved_at IS NOT NULL))),
+    CONSTRAINT exchanges_check7 CHECK (((state <> ALL (ARRAY['reserved'::text, 'ready_for_pickup'::text, 'loaned'::text, 'completed'::text])) OR (reserved_at IS NOT NULL))),
     CONSTRAINT exchanges_check8 CHECK (((reserved_at IS NULL) OR ((reserved_at >= offered_at) AND (reserved_at < offer_expires_at)))),
     CONSTRAINT exchanges_check9 CHECK (((state = ANY (ARRAY['completed'::text, 'declined'::text, 'expired'::text, 'cancelled'::text, 'closed_unavailable'::text])) = (closed_at IS NOT NULL))),
     CONSTRAINT exchanges_paused_reason_check CHECK ((paused_reason = ANY (ARRAY['delivery_failure'::text, 'opt_out'::text, 'nonresponse'::text, 'security'::text, 'safety'::text]))),
     CONSTRAINT exchanges_requested_loan_days_check CHECK ((requested_loan_days > 0)),
-    CONSTRAINT exchanges_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'offered'::text, 'reserved'::text, 'loaned'::text, 'completed'::text, 'declined'::text, 'expired'::text, 'cancelled'::text, 'closed_unavailable'::text]))),
+    CONSTRAINT exchanges_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'offered'::text, 'reserved'::text, 'ready_for_pickup'::text, 'loaned'::text, 'completed'::text, 'declined'::text, 'expired'::text, 'cancelled'::text, 'closed_unavailable'::text]))),
     CONSTRAINT retention_end_complete CHECK (((retention_ended_at IS NULL) = (retention_end_reason IS NULL))),
     CONSTRAINT retention_end_reason_valid CHECK (((retention_end_reason)::text = ANY ((ARRAY['gift_confirmed'::character varying, 'gift_pickup_elapsed'::character varying, 'loan_return_confirmed'::character varying])::text[])))
 );
@@ -683,7 +760,7 @@ CREATE VIEW freedme.available_listing_cards AS
      JOIN freedme.equipment_configurations c ON ((c.id = r.configuration_id)))
   WHERE ((l.status = 'available'::text) AND (l.current_revision_id = l.approved_revision_id) AND (a.status = 'active'::text) AND (l.availability_valid_until > now()) AND c.allowed AND (NOT (EXISTS ( SELECT 1
            FROM freedme.exchanges e
-          WHERE ((e.listing_id = l.id) AND (e.state = ANY (ARRAY['pending'::text, 'offered'::text, 'reserved'::text, 'loaned'::text])))))) AND (NOT (EXISTS ( SELECT 1
+          WHERE ((e.listing_id = l.id) AND (e.state = ANY (ARRAY['pending'::text, 'offered'::text, 'reserved'::text, 'ready_for_pickup'::text, 'loaned'::text])))))) AND (NOT (EXISTS ( SELECT 1
            FROM freedme.restrictions h
           WHERE ((h.released_at IS NULL) AND ((h.listing_id = l.id) OR (h.account_id = l.donor_id)))))));
 
@@ -890,6 +967,16 @@ CREATE TABLE freedme.equipment_questions (
     CONSTRAINT equipment_questions_check4 CHECK (((answered_by IS NULL) OR (answered_by = donor_id))),
     CONSTRAINT equipment_questions_check5 CHECK (((answered_at IS NULL) OR (answered_at >= asked_at))),
     CONSTRAINT equipment_questions_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'answered'::text, 'withdrawn'::text])))
+);
+
+
+--
+-- Name: equipment_title_claims; Type: TABLE; Schema: freedme; Owner: -
+--
+
+CREATE TABLE freedme.equipment_title_claims (
+    normalized_title text NOT NULL,
+    listing_id uuid NOT NULL
 );
 
 
@@ -1191,6 +1278,26 @@ CREATE TABLE freedme.organization_participation (
     agreed_at timestamp with time zone NOT NULL,
     ended_at timestamp with time zone,
     public_listing_permission boolean DEFAULT false NOT NULL
+);
+
+
+--
+-- Name: photo_background_edits; Type: TABLE; Schema: freedme; Owner: -
+--
+
+CREATE TABLE freedme.photo_background_edits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    listing_photo_id uuid NOT NULL,
+    state character varying DEFAULT 'queued'::character varying NOT NULL,
+    applied boolean DEFAULT false NOT NULL,
+    png_data bytea,
+    started_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT background_edit_applied CHECK (((NOT applied) OR ((state)::text = 'ready'::text))),
+    CONSTRAINT background_edit_result CHECK ((((state)::text = 'ready'::text) = (png_data IS NOT NULL))),
+    CONSTRAINT background_edit_size CHECK ((octet_length(png_data) <= 5242880)),
+    CONSTRAINT background_edit_state CHECK (((state)::text = ANY ((ARRAY['queued'::character varying, 'processing'::character varying, 'ready'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -1862,6 +1969,14 @@ ALTER TABLE ONLY freedme.equipment_questions
 
 
 --
+-- Name: equipment_title_claims equipment_title_claims_pkey; Type: CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.equipment_title_claims
+    ADD CONSTRAINT equipment_title_claims_pkey PRIMARY KEY (normalized_title);
+
+
+--
 -- Name: exchange_display_preferences exchange_display_preferences_pkey; Type: CONSTRAINT; Schema: freedme; Owner: -
 --
 
@@ -2147,6 +2262,14 @@ ALTER TABLE ONLY freedme.notification_templates
 
 ALTER TABLE ONLY freedme.organization_participation
     ADD CONSTRAINT organization_participation_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: photo_background_edits photo_background_edits_pkey; Type: CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.photo_background_edits
+    ADD CONSTRAINT photo_background_edits_pkey PRIMARY KEY (id);
 
 
 --
@@ -2439,6 +2562,13 @@ CREATE INDEX donor_pending_questions ON freedme.equipment_questions USING btree 
 
 
 --
+-- Name: equipment_title_claims_listing_id_idx; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE INDEX equipment_title_claims_listing_id_idx ON freedme.equipment_title_claims USING btree (listing_id);
+
+
+--
 -- Name: exchange_deadlines; Type: INDEX; Schema: freedme; Owner: -
 --
 
@@ -2523,6 +2653,13 @@ CREATE UNIQUE INDEX index_listing_review_alerts_on_account_id_and_revision_id ON
 
 
 --
+-- Name: index_photo_background_edits_on_listing_photo_id; Type: INDEX; Schema: freedme; Owner: -
+--
+
+CREATE UNIQUE INDEX index_photo_background_edits_on_listing_photo_id ON freedme.photo_background_edits USING btree (listing_photo_id);
+
+
+--
 -- Name: index_privacy_deletion_requests_on_account_id; Type: INDEX; Schema: freedme; Owner: -
 --
 
@@ -2589,7 +2726,7 @@ CREATE INDEX offer_deadlines ON freedme.exchanges USING btree (offer_expires_at)
 -- Name: one_active_allocation_per_item; Type: INDEX; Schema: freedme; Owner: -
 --
 
-CREATE UNIQUE INDEX one_active_allocation_per_item ON freedme.exchanges USING btree (listing_id) WHERE (state = ANY (ARRAY['pending'::text, 'offered'::text, 'reserved'::text, 'loaned'::text]));
+CREATE UNIQUE INDEX one_active_allocation_per_item ON freedme.exchanges USING btree (listing_id) WHERE (state = ANY (ARRAY['pending'::text, 'offered'::text, 'reserved'::text, 'ready_for_pickup'::text, 'loaned'::text]));
 
 
 --
@@ -2653,6 +2790,13 @@ CREATE UNIQUE INDEX single_return_confirmation ON freedme.exchange_events USING 
 --
 
 CREATE TRIGGER agreement_immutable BEFORE DELETE OR UPDATE ON freedme.agreements FOR EACH ROW EXECUTE FUNCTION freedme.prevent_history_mutation();
+
+
+--
+-- Name: listing_revisions assign_unique_equipment_title; Type: TRIGGER; Schema: freedme; Owner: -
+--
+
+CREATE TRIGGER assign_unique_equipment_title BEFORE INSERT OR UPDATE OF title ON freedme.listing_revisions FOR EACH ROW EXECUTE FUNCTION freedme.assign_equipment_title();
 
 
 --
@@ -2723,6 +2867,13 @@ CREATE TRIGGER handoff_proposal_immutable BEFORE DELETE OR UPDATE ON freedme.han
 --
 
 CREATE TRIGGER lifecycle_append_only BEFORE DELETE OR UPDATE ON freedme.exchange_events FOR EACH ROW EXECUTE FUNCTION freedme.prevent_history_mutation();
+
+
+--
+-- Name: handoff_acceptances pickup_ready; Type: TRIGGER; Schema: freedme; Owner: -
+--
+
+CREATE TRIGGER pickup_ready AFTER INSERT ON freedme.handoff_acceptances FOR EACH ROW EXECUTE FUNCTION freedme.mark_pickup_ready();
 
 
 --
@@ -3051,6 +3202,14 @@ ALTER TABLE ONLY freedme.equipment_questions
 
 
 --
+-- Name: equipment_title_claims equipment_title_claims_listing_id_fkey; Type: FK CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.equipment_title_claims
+    ADD CONSTRAINT equipment_title_claims_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES freedme.listings(id) ON DELETE CASCADE;
+
+
+--
 -- Name: exchange_display_preferences exchange_display_preferences_account_id_fkey; Type: FK CONSTRAINT; Schema: freedme; Owner: -
 --
 
@@ -3136,6 +3295,14 @@ ALTER TABLE ONLY freedme.identity_document_uploads
 
 ALTER TABLE ONLY freedme.reporting_archives
     ADD CONSTRAINT fk_rails_1563ba718c FOREIGN KEY (exchange_id) REFERENCES freedme.exchanges(id);
+
+
+--
+-- Name: photo_background_edits fk_rails_297f92979d; Type: FK CONSTRAINT; Schema: freedme; Owner: -
+--
+
+ALTER TABLE ONLY freedme.photo_background_edits
+    ADD CONSTRAINT fk_rails_297f92979d FOREIGN KEY (listing_photo_id) REFERENCES freedme.listing_photos(id) ON DELETE CASCADE;
 
 
 --
@@ -3837,6 +4004,13 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA freedme FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 INSERT INTO "schema_migrations" (version) VALUES
+('20261222010000'),
+('20261222000000'),
+('20261215000000'),
+('20261214000000'),
+('20261213000000'),
+('20261210010000'),
+('20261210000000'),
 ('20261207000000'),
 ('20261204000000'),
 ('20261118000000'),

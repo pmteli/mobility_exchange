@@ -1,0 +1,20 @@
+<h1>Photo background</h1>
+<p><%= link_to 'Back to equipment', equipment_path(@photo.revision.listing_id) %></p>
+<p>Check the frame, wheels, spokes and other thin parts before applying. The original photo and its screening result are preserved.</p>
+<div class="form-grid">
+  <section><h2>Original</h2><%= image_tag equipment_photo_path(@photo, version: 'original'), alt: 'Original equipment photo', style: 'max-width:100%;max-height:480px;object-fit:contain' %></section>
+  <% if @edit&.state == 'ready' %>
+    <section><h2>Background removed</h2><%= image_tag equipment_photo_path(@photo, version: 'preview'), alt: 'Background removal preview', style: 'max-width:100%;max-height:480px;object-fit:contain;background:#e6eeec' %></section>
+  <% end %>
+</div>
+<% if @edit&.state.in?(%w[queued processing]) %>
+  <p role="status">Processing photo. The original remains displayed until you apply the preview.</p>
+  <%= link_to 'Refresh preview', photo_background_path(@photo), class: 'button-link' %>
+<% elsif @edit&.state == 'ready' %>
+  <p><%= @edit.applied? ? 'The background-removed version is currently displayed.' : 'The original is currently displayed.' %></p>
+  <%= button_to(@edit.applied? ? 'Restore original' : 'Apply background removal', photo_background_path(@photo), method: :patch, params: {operation: @edit.applied? ? 'restore' : 'apply'}) %>
+<% else %>
+  <% if @edit&.state == 'failed' %><p role="alert">Processing did not finish. The original is unchanged. You can retry.</p><% end %>
+  <%= button_to 'Remove background', photo_background_path(@photo), method: :patch, params: {operation: 'remove'}, disabled: !EquipmentMedia::BackgroundRemoval.enabled? %>
+  <% unless EquipmentMedia::BackgroundRemoval.enabled? %><p>Background removal is not enabled on this server yet.</p><% end %>
+<% end %>

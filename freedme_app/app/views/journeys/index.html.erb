@@ -1,7 +1,7 @@
 <p class="eyebrow">My Activity</p><h1>Hello, <%= current_account.display_name %></h1>
 <% if @roles.include?("moderator") %><div class="actions"><%= link_to 'Reset Identity Verification', new_staff_identity_reset_path, class: 'button-link' %></div><% end %>
-<div class="actions"><% unless @roles.include?("moderator") %><%= link_to "Find Equipment", equipment_index_path, class: "button-link" %><% end %><% unless @roles == ["moderator"] %><%= link_to "Donate Equipment", new_listing_path, class: "button-link primary" %><% end %></div>
-<% if AccountRole.exists?(account_id: current_account.id, role: "administrator") %><p><%= link_to "Website analytics", admin_analytics_path %> · <%= link_to "Privacy administration", privacy_review_path %> · <%= link_to "Privacy operations guide", privacy_operations_path %> · <%= link_to "Test data tools", test_data_path %></p><% end %>
+<% if (@roles & %w[administrator moderator]).any? %><p><%= link_to "Website analytics", admin_analytics_path %></p><% end %>
+<% if @roles.include?("administrator") %><p><%= link_to "Privacy administration", privacy_review_path %> · <%= link_to "Privacy operations guide", privacy_operations_path %> · <%= link_to "Test data tools", test_data_path %></p><% end %>
 <%= render "privacy_controls/backup_recovery", status: @backup_status if @roles.include?("administrator") %>
 <div class="donor-tabs journey-tabs" data-tab-memory="activity-<%= current_account.id %>" role="tablist" aria-label="My Activity sections">
 <% sections = @roles.include?("moderator") ? [["review","Listing Reviews"],["documents","Identity Documents"],["followups","Follow-up Tasks"],["messages",(Integrations::TwilioClient.live? ? "SMS Messages" : "SMS Messages")]] : [["inventory","My Equipment"],["requests","Requests & Handoffs"],["questions","Questions & Answers"],["messages",(Integrations::TwilioClient.live? ? "SMS Messages" : "SMS Messages")]] %>
@@ -12,13 +12,32 @@
 <% @identity_uploads.each do |upload| %><article class="panel"><h3><%= upload.account.display_name %> — <%= ListingRevision.find(upload.revision_id).title %></h3><p><%= upload.state.humanize %> · Image deletion due <%= upload.purge_due_at %></p><% if upload.image_ciphertext && upload.purge_due_at > Time.current %><%= link_to 'View private document', identity_document_image_path(upload), class: 'button-link', target: '_blank', rel: 'noopener' %><% else %><p>Image deleted or unavailable.</p><% end %></article><% end %>
 <% when "inventory" %>
 <% if @listings.empty? %><p>No equipment added yet.</p><% end %>
-<% @listings.each do |listing| %><% revision = revision_for(listing) %><article class="panel journey-card"><span class="badge"><%= listing.status.humanize.upcase %></span><h3><%= link_to revision.title, equipment_path(listing) %></h3>
-<% if listing.status == 'unavailable' %><p>New requests are closed. Confirm availability to reopen.</p><%= form_with url: reopen_listing_path(listing) do |f| %><label class="check"><%= check_box_tag :confirmed, '1', false, required: true, id: "confirmed_#{listing.id}" %> I still have this equipment and it is available.</label><%= f.button "Make available again" %><% end %><% end %>
-<% unless %w[reserved loaned donated].include?(listing.status) %><%= link_to "Edit Equipment", edit_listing_path(listing), class: "button-link" %><% end %></article><% end %>
+<% @listings.each do |listing| %><% revision = revision_for(listing) %><article class="panel journey-card"><% reservation = listing.status == "reserved" ? Exchange.find_by(listing_id: listing.id, state: %w[reserved ready_for_pickup]) : nil %><span class="badge"><%= reservation ? exchange_status_label(reservation) : listing.status.humanize.upcase %></span>
+<% if reservation %><p class="muted"><%= reserved_equipment_summary(reservation) %></p><% end %>
+<% if listing.status == "pending_review" %><p class="muted">Your equipment submission is under review by FreeDME agent. You will be notified when your equipment submission is approved or rejected.</p><% end %>
+<% if listing.status == "rejected" && (comment = @rejection_comments[listing.current_revision_id]).present? %><p class="moderator-comment"><strong>Moderator comment:</strong> <%= comment %></p><% end %>
+<h3><%= link_to revision.title, equipment_path(listing) %></h3>
+<% if listing.status.in?(%w[unavailable withdrawn]) && listing.current_revision_id == listing.approved_revision_id %><p>New requests are closed. Confirm availability to reopen.</p><%= form_with url: reopen_listing_path(listing) do |f| %><label class="check"><%= check_box_tag :confirmed, '1', false, required: true, id: "confirmed_#{listing.id}" %> I still have this equipment and it is available.</label><%= f.button "Make available again" %><% end %><% end %>
+<div class="actions">
+<% unless %w[reserved loaned donated].include?(listing.status) %><%= link_to "Edit Equipment", edit_listing_path(listing), class: "button-link" %><% end %>
+<% active_request = Exchange.where(listing_id: listing.id, state: Journeys::Workflow::ACTIVE).exists? %>
+<% if active_request || (Journeys::ListingRemoval::REMOVABLE.include?(listing.status) && listing.status != "withdrawn") %>
+  <%= button_to "Withdraw Equipment", withdraw_listing_path(listing), method: :post, disabled: active_request, aria: { describedby: ("withdraw-help-#{listing.id}" if active_request) } %>
+<% end %>
+</div>
+<% if active_request %><p class="muted" id="withdraw-help-<%= listing.id %>">Equipment cannot be withdrawn while a request is active. Cancel the request or offer first. Loaned equipment must be returned first.</p><% end %>
+<% if Journeys::ListingRemoval::REMOVABLE.include?(listing.status) %>
+  <% unless Journeys::ListingRemoval.shared_history?(listing) %>
+    <details><summary>Delete Equipment</summary><p>Permanently delete this listing and its photos. This cannot be undone.</p>
+      <%= form_with url: delete_listing_path(listing), method: :delete do |f| %>
+        <label class="check"><%= check_box_tag :confirmed, "1", false, required: true, id: "delete_confirmed_#{listing.id}" %> I want to permanently delete this equipment.</label>
+        <%= f.button "Delete Equipment" %>
+      <% end %>
+    </details>
+  <% else %><small>Equipment with shared activity cannot be permanently deleted here. Withdraw it after closing any active request.</small><% end %>
+<% end %></article><% end %>
 <% when "requests" %>
-<% if @exchanges.empty? %><p>No requests yet.</p><% end %>
-<% @exchanges.each do |exchange| %><article class="panel journey-card"><span class="badge"><%= exchange.state.upcase %></span><h3><%= link_to ListingRevision.find(exchange.revision_id).title, equipment_path(exchange.listing_id) %></h3><p><%= exchange.donor_id == current_account.id ? donor_request_summary(exchange) : recipient_request_summary(exchange) %></p><div class="actions"><%= link_to "View transaction", transaction_path(exchange), class: "button-link primary" %>
-<% if exchange.state == 'expired' && exchange.requester_id == current_account.id %><%= link_to "Request Again", new_equipment_request_path(exchange.listing_id, retry_id: exchange.id), class: "button-link" %><%= button_to "Remove Request", change_transaction_path(exchange), params: {event: "hide"} %><% end %></div></article><% end %>
+<%= render "request_tabs", exchanges: @exchanges %>
 <% when "questions" %>
 <% if @questions.empty? %><p>No questions yet.</p><% end %>
 <% @questions.each do |listing_id, questions| %><article class="panel journey-card"><h3><%= link_to revision_for(Listing.find(listing_id)).title, equipment_path(listing_id) %></h3>
@@ -29,7 +48,14 @@
 <% if @reviews.empty? %><p>No listings awaiting review.</p><% end %>
 <% @reviews.each do |listing| %><% revision = revision_for(listing) %><article class="panel journey-card"><h3><%= link_to revision.title, equipment_path(listing) %></h3><p>Donor: <%= listing.donor.display_name %> · <%= revision.condition_description %></p><p><%= revision.description %></p>
 <%= render "shared/equipment_gallery", revision_id: revision.id, title: revision.title %>
-<% equipment_photos(revision.id).each do |photo| %><p class="note">Photo <%= photo.slot %> screening: <%= photo_screening_summary(photo, listing.donor_id) %></p><% end %>
+<% review_photos = equipment_photos(revision.id).to_a %>
+<div class="photo-choices"><% review_photos.each do |photo| %><div class="existing-photo">
+<%= image_tag equipment_photo_path(photo), alt: "Photo #{photo.slot} submitted for review" %>
+<p class="note">Photo <%= photo.slot %> screening: <%= photo_screening_summary(photo, listing.donor_id) %></p>
+<p><%= link_to 'Remove background / Restore original', photo_background_path(photo), class: 'button-link' %></p>
+<%= button_to "Delete photo #{photo.slot}", delete_listing_photo_path(listing, photo_id: photo.id), method: :delete, disabled: review_photos.length <= 1 %>
+</div><% end %></div>
+<p class="note">Keep at least one photo. If all photos are unsuitable, reject the listing and ask the donor to replace them.</p>
 <%= form_with url: review_listing_path(listing), namespace: "review_#{listing.id}", class: "journey-form" do |f| %><p>Review every photo for private information and inappropriate content before approving. Photo screening is not a safety certification or a recall review.</p><%= f.label :reason, "Review notes (optional)" %><%= f.text_area :reason, maxlength: 2000 %><div class="actions"><%= button_tag "Approve & Publish", name: "decision", value: "approve", class: "primary" %><%= button_tag "Reject", name: "decision", value: "reject" %></div><% end %></article><% end %>
 <% when "followups" %>
 <p>Created after seven days reserved without handoff confirmation. Record contacts and findings; resolution does not assert a physical transfer.</p>

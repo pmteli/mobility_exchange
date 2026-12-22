@@ -40,7 +40,7 @@ module EquipmentMedia
       raise
     end
     def self.copy(photo)
-      photo.attributes.slice("sanitized_object_key", "mime_type", "byte_size", "metadata_stripped_at").symbolize_keys.merge(state: "processing")
+      photo.attributes.slice("sanitized_object_key", "mime_type", "byte_size", "metadata_stripped_at").symbolize_keys.merge(state: "processing", background_source_photo_id: photo.id)
     end
   end
 end

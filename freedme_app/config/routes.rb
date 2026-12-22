@@ -55,7 +55,10 @@ Rails.application.routes.draw do
   post "listings", to: "journeys#save_listing", as: :listings
   get "listings/:id/edit", to: "journeys#edit_listing", as: :edit_listing
   patch "listings/:id", to: "journeys#save_listing", as: :update_listing
+  delete "listings/:id/photos/:photo_id", to: "journeys#delete_listing_photo", as: :delete_listing_photo
   post "listings/:id/review", to: "journeys#review", as: :review_listing
+  post "listings/:id/withdraw", to: "journeys#withdraw_listing", as: :withdraw_listing
+  delete "listings/:id", to: "journeys#delete_listing", as: :delete_listing
   post "listings/:id/reopen", to: "journeys#reopen", as: :reopen_listing
   get "equipment/:id/request", to: "journeys#request_form", as: :new_equipment_request
   post "equipment/:id/identity-document", to: "identity_documents#create", as: :scan_identity_document
@@ -69,6 +72,8 @@ Rails.application.routes.draw do
   post "transactions/:id", to: "journeys#change", as: :change_transaction
   post "moderator/tasks/:id/resolve", to: "journeys#resolve_task", as: :resolve_task
   get "equipment-photos/:id", to: "equipment_photos#show", as: :equipment_photo
+  get "staff/photo-backgrounds/:id", to: "photo_backgrounds#show", as: :photo_background
+  patch "staff/photo-backgrounds/:id", to: "photo_backgrounds#update"
   post "photo-screenings", to: "photo_screenings#create", as: :photo_screenings
   resources :equipment, only: [ :index, :show ]
   namespace :donor do

@@ -7,7 +7,7 @@ when 'expire'
   include ActiveSupport::Testing::TimeHelpers
   travel_to(exchange.pending_expires_at + 1.minute) { Journeys::Deadlines.run! }
 when 'pickup'
-  abort 'Expected reserved recording request' unless exchange.state=='reserved'
+  abort 'Expected reserved recording request' unless %w[reserved ready_for_pickup].include?(exchange.state)
   proposal=HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first!
   abort 'Expected agreed pickup' unless HandoffAcceptance.exists?(proposal_id: proposal.id)
   require 'active_support/testing/time_helpers'
@@ -15,7 +15,7 @@ when 'pickup'
   travel_to(proposal.meeting_at + 24.hours) { 2.times { Journeys::PickupFollowups.run! } }
   abort 'Expected exactly one follow-up' unless SimulatedSmsMessage.where(idempotency_key: "pickup-followup-#{proposal.id}").count==1
 when 'followup'
-  abort 'Expected reserved recording request' unless exchange.state=='reserved'
+  abort 'Expected reserved recording request' unless %w[reserved ready_for_pickup].include?(exchange.state)
   as_of=ApplicationRecord.connection.quote(exchange.reserved_at + 8.days)
   ApplicationRecord.connection.execute("SELECT freedme.enqueue_handoff_followups(#{as_of}::timestamptz)")
 else

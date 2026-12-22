@@ -5,10 +5,10 @@ class AnalyticsTest < ActionDispatch::IntegrationTest
     ENV['ANALYTICS_ENABLED'] = 'true'
   end
   teardown { ENV['ANALYTICS_ENABLED'] = @previous }
-  test 'no tracking before consent or when disabled' do
+  test 'tracking defaults on but global disable still prevents collection' do
     get '/analytics/context'
-    assert_equal false, response.parsed_body['enabled']
-    assert_no_difference('AnalyticsEvent.count') { post '/analytics/events', params: {name: 'page_view', page: 'home', key: SecureRandom.uuid} }
+    assert_equal true, response.parsed_body['enabled']
+    assert_difference('AnalyticsEvent.count', 1) { post '/analytics/events', params: {name: 'page_view', page: 'home', key: SecureRandom.uuid} }
     ENV['ANALYTICS_ENABLED'] = 'false'
     post '/analytics/consent', params: {choice: 'accept'}
     get '/analytics/context'
@@ -34,8 +34,7 @@ class AnalyticsTest < ActionDispatch::IntegrationTest
     post '/analytics/events', params: {name: 'page_view', page: '/identity-documents/secret', key: SecureRandom.uuid}
     assert_response :unprocessable_entity
   end
-  test 'decline and browser signals prevent tracking' do
-    post '/analytics/consent', params: {choice: 'accept'}
+  test 'decline and browser signals prevent default tracking' do
     get '/analytics/context', headers: {'Sec-GPC' => '1'}
     assert_equal false, response.parsed_body['enabled']
     get '/analytics/context', headers: {'DNT' => '1'}
@@ -44,6 +43,10 @@ class AnalyticsTest < ActionDispatch::IntegrationTest
     post '/analytics/consent', params: {choice: 'decline'}
     get '/analytics/context'
     assert_equal false, response.parsed_body['enabled']
+    assert_no_difference('AnalyticsEvent.count') { post '/analytics/events', params: {name: 'page_view', page: 'home', key: SecureRandom.uuid} }
+    post '/analytics/consent', params: {choice: 'accept'}
+    get '/analytics/context'
+    assert_equal true, response.parsed_body['enabled']
   end
   test 'administrator dashboard is not public' do
     get '/admin/analytics'

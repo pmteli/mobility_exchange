@@ -15,7 +15,7 @@
 </div>
 <fieldset data-required-group class="equipment-upload" data-screening-url="<%= photo_screenings_path %>"><legend>Equipment photos</legend>
 <% unless EquipmentMedia::Moderation.enabled? %><p class="note warn">Automated image screening is awaiting AWS setup. You can fill out this form, but new photos cannot be submitted until screening is connected.</p><% end %>
-<p id="photo-help">Choose photos one at a time or together. Each selection adds to your photos; use Remove to discard one. Add 1–5 JPEG or PNG photos, up to 5 MB each (25 megapixels maximum). Include at least one clear photo of the whole equipment that passes recognition. Safe close-ups can be added as supplementary photos. Use photos of the actual equipment, without people, addresses or private information.</p>
+<p id="photo-help">Choose photos one at a time or together. Each selection adds to your photos; use Remove to discard one. Add 1–5 JPEG or PNG photos, up to 5 MB each (25 megapixels maximum). Include a clear photo of the whole equipment; close-ups are welcome too. Photos that pass screening for people, food, adult and prohibited content can be submitted for moderator review. Use photos of the actual equipment, without people, addresses or private information.</p>
 <% existing_photos = @listing ? equipment_photos(@listing.current_revision_id).to_a : [] %>
 <% if existing_photos.any? %><div class="photo-choices"><% existing_photos.each do |photo| %><div class="existing-photo"><%= image_tag equipment_photo_path(photo), alt: "Existing equipment photo #{photo.slot}" %><span>Image <%= photo.slot %></span><label class="check"><%= check_box_tag "listing[remove_photo_ids][]", photo.id, Array(@data['remove_photo_ids']).include?(photo.id), id: "remove_photo_#{photo.id}" %> Remove photo <%= photo.slot %></label></div><% end %></div><% end %>
 <%= f.label :photos, existing_photos.any? ? "Add or replace photos" : "Choose equipment photos" %>
@@ -29,6 +29,7 @@
 <% if flash[:alert] %><small>Your text entries are preserved. Please reselect any new photos before submitting again.</small><% end %>
 </fieldset>
 <% {no_missing_parts_affirmed: 'This equipment is not missing any parts', fully_functional_affirmed: 'This equipment is fully functional', truthfulness_affirmed: 'The above disclosures are truthful to the best of my knowledge'}.each do |key,label| %><label class="check"><%= f.check_box key, checked: [true,'1'].include?(@data[key.to_s]), required: true %> <span><%= label %></span></label><% end %>
+<div class="identity-scan-progress" data-equipment-submit-progress role="status" aria-live="polite" hidden><span class="identity-scan-spinner" aria-hidden="true"></span><span>Submitting your equipment for review. Please wait…</span></div>
 <div class="actions"><%= f.button "Submit for review", class: "primary", data: {equipment_submit: true}, aria: {describedby: "photo-upload-error"} %><%= link_to "Cancel and discard edits", activity_path, class: "button-link" %></div><% end %>
 
 <%= render "shared/location_options" %>

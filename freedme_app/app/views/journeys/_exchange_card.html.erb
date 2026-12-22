@@ -1,0 +1,13 @@
+<article class="panel journey-card">
+<div class="exchange-card-heading">
+  <h3><%= link_to ListingRevision.find(exchange.revision_id).title, equipment_path(exchange.listing_id) %></h3>
+  <span class="badge"><%= exchange_status_label(exchange) %></span>
+</div>
+<% if (cancellation_summary = recipient_cancellation_summary(exchange)) %><p class="muted"><%= cancellation_summary %></p><% end %><% if exchange.state == "offered" && exchange.donor_id == current_account.id %><p class="muted">Your <%= ListingRevision.find(exchange.revision_id).title %> has been offered to <%= donor_recipient_name(exchange) %>. You will be notified when the recipient accepts the offer.</p><% end %><% if %w[reserved ready_for_pickup].include?(exchange.state) %><p class="muted"><%= reserved_equipment_summary(exchange) %></p><% end %><p><%= exchange.donor_id == current_account.id ? donor_request_summary(exchange) : recipient_request_summary(exchange) %></p><% if Journeys::Workflow::ACTIVE.include?(exchange.state) %>
+  <% proposal = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first %>
+  <div class="exchange-card-actions">
+    <%= render "exchange_actions", exchange: exchange, proposal: proposal, revision: ListingRevision.find(exchange.revision_id), inline: true %>
+  </div>
+<% end %>
+<div class="actions"><%= link_to "View Details", transaction_path(exchange), class: "button-link primary" %>
+<% if exchange.state == 'expired' && exchange.requester_id == current_account.id %><%= link_to "Request Again", new_equipment_request_path(exchange.listing_id, retry_id: exchange.id), class: "button-link" %><%= button_to "Remove Request", change_transaction_path(exchange), params: {event: "hide"} %><% end %></div></article>

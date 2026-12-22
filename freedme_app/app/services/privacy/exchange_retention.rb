@@ -13,7 +13,7 @@ module Privacy
       candidates = []
       candidates << [confirmation, 'gift_confirmed'] if confirmation
       # Only the latest proposal counts: an unaccepted counterproposal is not an agreement.
-      if %w[reserved completed].include?(exchange.state)
+      if %w[reserved ready_for_pickup completed].include?(exchange.state)
         proposal = HandoffProposal.where(exchange_id: exchange.id).order(revision: :desc).first
         if proposal && HandoffAcceptance.exists?(proposal_id: proposal.id, exchange_id: exchange.id)
           deadline = proposal.meeting_at + 7.days
@@ -37,7 +37,7 @@ module Privacy
         # it while the same pair has another live exchange for this equipment.
         other_live = Exchange.where(listing_id: exchange.listing_id, donor_id: exchange.donor_id,
           requester_id: exchange.requester_id, retention_ended_at: nil).where.not(id: exchange.id)
-          .where(state: %w[pending offered reserved loaned]).exists?
+          .where(state: %w[pending offered reserved ready_for_pickup loaned]).exists?
         unless other_live
           EquipmentQuestion.where(listing_id: exchange.listing_id, donor_id: exchange.donor_id,
             requester_id: exchange.requester_id, archived_at: nil).where('asked_at <= ?', exchange.retention_ended_at)
@@ -47,7 +47,7 @@ module Privacy
     end
 
     def self.run!(now: Time.current)
-      Exchange.where(state: %w[reserved completed]).or(Exchange.where.not(retention_ended_at: nil)).find_each do |exchange|
+      Exchange.where(state: %w[reserved ready_for_pickup completed]).or(Exchange.where.not(retention_ended_at: nil)).find_each do |exchange|
         apply!(exchange, now: now)
       end
     end

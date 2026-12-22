@@ -9,3 +9,5 @@ public/assets
 storage/*
 
 node_modules/
+loadtest/.env
+loadtest/generated/

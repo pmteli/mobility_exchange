@@ -77,7 +77,7 @@ class PickupFollowupsTest < ActiveSupport::TestCase
           assert_no_difference ['ExchangeEvent.count', 'SimulatedSmsMessage.count'] do
             assert_raises(Journeys::Error) { flow.change!(@exchange.id, 'handoff') }
           end
-          assert_equal 'reserved', @exchange.reload.state
+          assert_equal 'ready_for_pickup', @exchange.reload.state
         end
       end
     end

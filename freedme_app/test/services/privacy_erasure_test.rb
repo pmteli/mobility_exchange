@@ -89,7 +89,8 @@ class PrivacyErasureTest < ActiveSupport::TestCase
   test 'SQL failure restores immutable protections and leaves the request pending' do
     plan = approve(@service.plan)
     plan['fields'].find { |field| field['model'] == 'ListingRevision' && field['field'] == 'title' }['value'] = nil
-    assert_raises(ActiveRecord::NotNullViolation) { @service.execute!(plan) }
+    error = assert_raises(ActiveRecord::StatementInvalid) { @service.execute!(plan) }
+    assert_match 'Equipment title is required', error.message
     assert_equal 'active', @account.reload.status
     assert PrivacyDeletionRequest.exists?(account_id: @account.id)
     disabled = ApplicationRecord.connection.select_value("SELECT count(*) FROM pg_trigger WHERE tgname IN ('audit_append_only','consent_append_only','freeze_submitted_revision','agreement_immutable','handoff_proposal_immutable') AND tgenabled='D'")

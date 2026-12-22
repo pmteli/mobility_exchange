@@ -52,6 +52,7 @@ module Privacy
         end
       end
       media = ListingPhoto.order(:id).pluck(:id, :original_object_key, :sanitized_object_key)
+      media += PhotoBackgroundEdit.order(:id).map { |edit| ['background', edit.id, edit.listing_photo_id, edit.state, edit.applied, Digest::SHA256.hexdigest(edit.png_data.to_s)] }
       { 'account_id' => @account.id, 'fields' => fields, 'media' => media,
         'fingerprint' => Digest::SHA256.hexdigest([fields.map { |v| v.except('value') }, media].to_json),
         'shared_content_reviewed' => false, 'media_reviewed' => false,
@@ -204,7 +205,7 @@ module Privacy
       # Close, do not claim completion of, unfinished exchanges. Keep counterpart
       # transaction history and identity evidence intact.
       exchanges = Exchange.where(donor_id: id).or(Exchange.where(requester_id: id))
-      exchanges.where(state: %w[pending offered reserved loaned]).find_each do |exchange|
+      exchanges.where(state: %w[pending offered reserved ready_for_pickup loaned]).find_each do |exchange|
         exchange.update!(state: 'closed_unavailable', closed_at: Time.current, closure_reason: 'account_deleted')
         Listing.where(id: exchange.listing_id).update_all(status: 'unavailable')
       end

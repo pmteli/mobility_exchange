@@ -36,7 +36,7 @@ class AnalyticsController < ApplicationController
   end
 
   def dashboard
-    return head :forbidden unless current_account && AccountRole.exists?(account_id: current_account.id, role: 'administrator')
+    return head :forbidden unless current_account && AccountRole.exists?(account_id: current_account.id, role: %w[administrator moderator])
     @events = AnalyticsEvent.where('occurred_at > ?', 30.days.ago)
     @counts = @events.group(:name).count
     @pages = @events.where(name: 'page_view').group(:page).count
@@ -53,7 +53,7 @@ class AnalyticsController < ApplicationController
     request.headers['DNT'] == '1' || request.headers['Sec-GPC'] == '1' || request.user_agent.to_s.match?(/bot|crawler|spider|headless/i) || (current_account && Staff::Authentication.staff?(current_account))
   end
   def allowed?
-    Analytics::Configuration.enabled? && cookies.signed[:analytics_choice] == 'accept' && !excluded?
+    Analytics::Configuration.enabled? && cookies.signed[:analytics_choice] != 'decline' && !excluded?
   end
   def visitors
     scope = AnalyticsVisitor.where(token: cookies.signed[:analytics_visitor])

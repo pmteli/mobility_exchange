@@ -30,6 +30,14 @@
   <div class="reading">
     <h2><%= t("resources.team_tab") %></h2>
     <p><%= t("resources.team_intro") %></p>
-    <div class="panel"><h3><%= t("resources.team_pending_title") %></h3><p><%= t("resources.team_pending_body") %></p></div>
+    <p><%= t("resources.team_description") %></p>
+    <h3><%= t("resources.team_founders_title") %></h3>
+    <ul>
+      <% t("resources.team_founders").each do |founders| %>
+        <li><%= founders %></li>
+      <% end %>
+    </ul>
+    <h3><%= t("resources.team_contact_title") %></h3>
+    <p><%= t("resources.team_contact_intro") %> <%= mail_to t("resources.team_contact_email") %></p>
   </div>
 </section>

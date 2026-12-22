@@ -23,8 +23,7 @@
     if (focus) tab.focus();
   }
   // Restore only presentation state, scoped to the signed-in account and browser tab.
-  const rememberedTabs = document.querySelector('[data-tab-memory]');
-  if (rememberedTabs) {
+  document.querySelectorAll('[data-tab-memory]').forEach(rememberedTabs => {
     const choices = [...rememberedTabs.querySelectorAll('[role=tab]')];
     let saved;
     try { saved = sessionStorage.getItem(rememberedTabs.dataset.tabMemory); } catch (_) { /* Use URL or default tab. */ }
@@ -48,7 +47,7 @@
       if (selected) tabs(selected, false, !location.hash);
     }
     window.addEventListener('hashchange', restoreHash);
-  }
+  });
   function photo(gallery, index) {
     const buttons = [...gallery.querySelectorAll('.gallery-thumb')]; if (!buttons.length) return;
     index = (index + buttons.length) % buttons.length;
@@ -102,6 +101,9 @@
  const endpoint = input.closest('[data-screening-url]').dataset.screeningUrl;
  const form = input.form;
  const submit = form.querySelector('[data-equipment-submit]');
+ const progress = form.querySelector('[data-equipment-submit-progress]');
+ const submitLabel = submit?.textContent;
+ let submitting = false;
  let files = [...input.files], queue = Promise.resolve();
  const checks = new WeakMap();
  const syncFiles = () => { const data = new DataTransfer(); files.forEach(file => data.items.add(file)); input.files = data.files; };
@@ -121,13 +123,13 @@
   });
  };
  const render = () => {
+  if (submitting) return; // Screening callbacks must not unlock an in-flight submission.
   previews.replaceChildren(); photoErrors.replaceChildren(); syncFiles();
   const kept = [...document.querySelectorAll('.existing-photo input[type=checkbox]')].filter(c => !c.checked).length;
   const invalid = files.some(f => !valid(f));
   const blocked = files.some(f=>!['accepted','needs_review'].includes(checks.get(f)?.state));
-  const missingOverview = !kept && files.length > 0 && !blocked && files.every(f => checks.get(f)?.equipment_category) && !files.some(f => checks.get(f)?.state === 'accepted' && checks.get(f)?.equipment_category === 'recognized');
   const checking = files.some(f => valid(f) && ['checking', undefined].includes(checks.get(f)?.state));
-  const message = files.length + kept === 0 ? 'Add at least one clear photo of the whole equipment.' : invalid ? 'Choose JPEG or PNG photos up to 5 MB each.' : files.length + kept > 5 ? 'Keep at most five photos. Remove an existing or selected photo.' : checking ? 'Please wait while your photos are checked.' : blocked ? 'Remove flagged photos before submitting' : missingOverview ? 'Add at least one clear, recognized photo of the whole equipment. Safe close-ups can stay.' : '';
+  const message = files.length + kept === 0 ? 'Add at least one clear photo of the whole equipment.' : invalid ? 'Choose JPEG or PNG photos up to 5 MB each.' : files.length + kept > 5 ? 'Keep at most five photos. Remove an existing or selected photo.' : checking ? 'Please wait while your photos are checked.' : blocked ? 'Remove flagged photos before submitting' : '';
   input.setCustomValidity(message); error.textContent = message;
   if (submit) { submit.disabled = !!message; submit.setAttribute('aria-disabled', String(!!message)); }
   files.forEach((file, index) => {
@@ -147,7 +149,7 @@
    }
    const status = document.createElement('span'); status.className = 'photo-screening-status'; status.setAttribute('role','status');
    if (['accepted','rejected'].includes(result?.state)) status.classList.add(`photo-status-${result.state}`);
-   status.textContent = result?.state === 'accepted' ? (result.equipment_category === 'uncertain' ? 'Equipment Not Recognized' : 'ACCEPTED') : result?.state === 'rejected' ? 'REJECTED' : failed ? 'Check failed' : result?.message || 'Waiting for check'; box.append(status);
+   status.textContent = result?.state === 'accepted' ? 'ACCEPTED' : result?.state === 'rejected' ? 'REJECTED' : failed ? 'Check failed' : result?.message || 'Waiting for check'; box.append(status);
    if (failed) {
     const detail = document.createElement('p'); detail.className = 'error-text';
     detail.textContent = `Image ${kept + index + 1}: ${result?.message || 'Choose a JPEG or PNG photo up to 5 MB.'}`;
@@ -184,7 +186,28 @@
    camera.value = ''; // The main input owns the accumulated uploads.
   });
  }
- form.addEventListener('submit', event => { render(); if (input.validationMessage) { event.preventDefault(); error.scrollIntoView({block:'center', behavior:'smooth'}); } });
+ // FR004: keep a valid submission locked until navigation completes.
+ form.addEventListener('submit', event => {
+  if (submitting) { event.preventDefault(); return; }
+  if (event.defaultPrevented) return;
+  render();
+  if (input.validationMessage) {
+   event.preventDefault(); error.scrollIntoView({block:'center', behavior:'smooth'}); return;
+  }
+  if (!form.reportValidity()) { event.preventDefault(); return; }
+  submitting = true;
+  form.setAttribute('aria-busy', 'true');
+  if (submit) { submit.disabled = true; submit.setAttribute('aria-disabled', 'true'); submit.textContent = 'Submitting…'; }
+  if (progress) progress.hidden = false;
+ });
+ // Back navigation restores a usable form; server validation errors render a fresh form.
+ window.addEventListener('pageshow', () => {
+  submitting = false;
+  form.removeAttribute('aria-busy');
+  if (submit) submit.textContent = submitLabel;
+  if (progress) progress.hidden = true;
+  render();
+ });
  input.addEventListener('cancel', syncFiles);
  document.querySelectorAll('.existing-photo input[type=checkbox]').forEach(c=>c.addEventListener('change',render));
  files.filter(valid).forEach(check);

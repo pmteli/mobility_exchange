@@ -50,7 +50,7 @@ MATOMO SETUP / REQUIRED VERIFICATION
    production/test separation, and no credential exposure in logs before enabling.
 
 METRICS AND LIMITS
-/admin/analytics is administrator-only and shows consenting visitor metrics for
+/admin/analytics is read-only for moderators and administrators and shows consenting visitor metrics for
 30 days. Matomo provides session durations, navigation and returning visitors.
 Local event deduplication uses a unique key. External delivery is at-most-once:
 claim committed before sending; unknown delivery is not retried, avoiding double
@@ -132,3 +132,9 @@ locally. Post-activation home/asset/consent checks and DNT/GPC checks passed.
 Public https://www.freedme.org/privacy.html returns 200 with analytics disclosure.
 No database reset, seeding, or SMS configuration changes. Earlier PENDING status
 entries above are historical and superseded by this activation record.
+
+11 December 2026 — Owner changed optional analytics to enabled by default.
+When ANALYTICS_ENABLED is true, a browser with no saved choice is eligible.
+Explicit declines, DNT/GPC, staff/bot exclusions and the global kill switch remain
+effective. No accept cookie is fabricated. Existing decline choices are preserved.
+Public preferences and privacy wording now describe this opt-out behavior.

@@ -31,7 +31,7 @@
   "Moderator reviews disclosures and publishes the new listing": "The moderator reviews the disclosures and publishes the listing.",
   "An unregistered mobile number is routed to registration": "A new mobile number opens the registration form.",
   "Correct simulated OTP creates the new account": "The verification code completes registration.",
-  "An unreadable utility bill produces no extracted fields in this test": "This simulated scan cannot extract the required details.",
+  "An unreadable government-issued ID produces no extracted fields in this test": "This simulated scan cannot extract the required details.",
   "Friendly error: request is not sent to the donor": "The error explains what to do. No request is sent.",
   "Retry with the readable fictional ID fixture": "Try again with a readable fictional document.",
   "Successful retry reaches requester confirmation; no request sent until consent": "The scan succeeds. Confirmation and consent are still required.",

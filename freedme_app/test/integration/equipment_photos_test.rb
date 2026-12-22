@@ -151,4 +151,50 @@ class EquipmentPhotosTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "moderator deletes a pending photo and approval publishes only remaining images" do
+    listing = create_listing(2)
+    old_revision = listing.current_revision_id
+    photo = ListingPhoto.where(revision_id: old_revision).order(:slot).first!
+    path = EquipmentMedia::Photos.path(photo.sanitized_object_key)
+    sign_in(5)
+    get activity_path
+    assert_select "form[action='#{delete_listing_photo_path(listing, photo_id: photo.id)}']"
+    assert_difference('AuditEvent.where(action: "listing_photo_deleted").count', 1) do
+      delete delete_listing_photo_path(listing, photo_id: photo.id)
+    end
+    assert_redirected_to activity_path(review: listing.id, anchor: 'panel-review')
+    assert_not_equal old_revision, listing.reload.current_revision_id
+    assert_not ListingPhoto.exists?(photo.id)
+    assert_not path.exist?
+    get equipment_photo_path(photo)
+    assert_response :not_found
+    remaining = ListingPhoto.where(revision_id: listing.current_revision_id).first!
+    assert_equal 1, remaining.slot
+    assert_equal 'pending_review', listing.status
+    get activity_path
+    assert_select "form[action='#{delete_listing_photo_path(listing, photo_id: remaining.id)}'] button[disabled]"
+    assert_no_difference('ListingPhoto.count') { delete delete_listing_photo_path(listing, photo_id: remaining.id) }
+    assert_match(/at least one/, flash[:alert])
+    Journeys::Workflow.new(@moderator).review!(listing.id, 'approve', '')
+    assert_equal 1, ListingPhoto.where(revision_id: listing.reload.approved_revision_id).count
+  end
+  test "photo deletion denies members mismatched listings stale photos and published listings" do
+    listing = create_listing(2)
+    photo = ListingPhoto.where(revision_id: listing.current_revision_id).first!
+    sign_in(1)
+    assert_no_difference('ListingPhoto.count') { delete delete_listing_photo_path(listing, photo_id: photo.id) }
+    assert_match(/Moderator access/, flash[:alert])
+    delete sign_out_path
+    sign_in(5)
+    @data = @data.merge(title: 'Another photo test walker')
+    other_listing = create_listing(2)
+    assert_no_difference('ListingPhoto.count') { delete delete_listing_photo_path(other_listing, photo_id: photo.id) }
+    assert_match(/no longer part/, flash[:alert])
+    Journeys::Workflow.new(@moderator).delete_listing_photo!(listing.id, photo.id)
+    assert_raises(Journeys::Error) { Journeys::Workflow.new(@moderator).delete_listing_photo!(listing.id, photo.id) }
+    Journeys::Workflow.new(@moderator).review!(other_listing.id, 'approve', '')
+    current = ListingPhoto.where(revision_id: other_listing.reload.current_revision_id).first!
+    assert_raises(Journeys::Error) { Journeys::Workflow.new(@moderator).delete_listing_photo!(other_listing.id, current.id) }
+  end
+
 end

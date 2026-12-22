@@ -19,3 +19,7 @@ node_modules/
 
 __pycache__/
 *.pyc
+
+# Private short-lived load-test sessions and generated reports.
+/loadtest/.env
+/loadtest/generated/

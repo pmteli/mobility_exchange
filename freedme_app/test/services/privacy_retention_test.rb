@@ -54,7 +54,7 @@ class PrivacyRetentionTest < ActiveSupport::TestCase
     assert_nil Privacy::ExchangeRetention.end_event(exchange, now: deadline - 1.second)
     Privacy::ExchangeRetention.apply!(exchange, now: deadline)
     assert_equal 'gift_pickup_elapsed', exchange.reload.retention_end_reason
-    assert_equal 'reserved', exchange.state
+    assert_equal 'ready_for_pickup', exchange.state
     refute ExchangeEvent.exists?(exchange_id: exchange.id, event_type: 'handoff_confirmed')
   end
 
@@ -65,7 +65,7 @@ class PrivacyRetentionTest < ActiveSupport::TestCase
     DisclosureGrant.where(exchange_id: exchange.id).update_all(revoked_at: Time.current)
     Privacy::ExchangeRetention.apply!(exchange, now: @proposal.meeting_at + 7.days)
     ApplicationRecord.connection.execute('SET CONSTRAINTS ALL IMMEDIATE')
-    assert_equal 'reserved', exchange.reload.state
+    assert_equal 'ready_for_pickup', exchange.reload.state
     assert_equal 'gift_pickup_elapsed', exchange.retention_end_reason
     assert_nil upload.reload.image_ciphertext
     assert_raises(ActiveRecord::StatementInvalid) do

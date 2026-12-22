@@ -27,7 +27,7 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
   end
   def scan_record
     IdentityDocumentUpload.create!(account: @actor, listing: @listing, revision_id: @listing.approved_revision_id,
-      document_kind:'utility_bill',state:'extracted',fields_ciphertext:IdentityDocuments::Vault.encrypt(@fields.to_json),
+      document_kind:'government_id',state:'extracted',fields_ciphertext:IdentityDocuments::Vault.encrypt(@fields.to_json),
       image_ciphertext:IdentityDocuments::Vault.encrypt('fictional image bytes'),purge_due_at:7.days.from_now)
   end
   test 'identity upload offers a separate camera and only JPEG or PNG selection' do
@@ -52,7 +52,7 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
       ['application/pdf', 'image/png'].each do |mime|
         upload = Rack::Test::UploadedFile.new(file.path, mime)
         assert_no_difference 'IdentityDocumentUpload.count' do
-          error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, 'utility_bill') }
+          error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, 'government_id') }
           assert_includes error.message, 'PDF documents are not supported'
         end
       end
@@ -210,6 +210,39 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
     assert upload.image_deleted_at
     assert_equal @fields,upload.extracted_fields
   end
+  test 'utility bills and unknown document types are rejected before storage or AWS scanning' do
+    login(3)
+    get new_equipment_request_path(@listing)
+    assert_select 'select[name="document_kind"] option[value="government_id"]', text: 'Other Government-issued ID'
+    assert_select 'select[name="document_kind"] option[value="drivers_license"]', text: 'Driver’s License'
+    assert_select 'select[name="document_kind"] option[value="senior_citizen_id"]', text: 'Senior Citizen ID'
+    assert_select 'select[name="document_kind"] option[value="utility_bill"]', count: 0
+    refute_includes response.body, 'Utility bill'
+    assert_select 'input[name="processing_consent"]', count: 0
+    %w[utility_bill other].each do |kind|
+      assert_no_difference ['IdentityDocumentUpload.count', 'Exchange.count'] do
+        post scan_identity_document_path(@listing), params: {document_kind: kind,
+          identity_document: Rack::Test::UploadedFile.new(Rails.root.join('public/simulation/equipment-placeholder.png'), 'image/png')}
+      end
+      assert_redirected_to new_equipment_request_path(@listing)
+      assert_includes flash[:alert], 'government-issued ID'
+      client = Aws::Textract::Client.new(stub_responses: true)
+      assert_raises(Journeys::Error) { IdentityDocuments::Extractor.new(client: client).extract('fake', kind) }
+      assert_empty client.api_requests
+    end
+  end
+
+  test 'driver license and senior citizen ID choices use government ID scanning' do
+    %w[drivers_license senior_citizen_id].each do |kind|
+      upload = Rack::Test::UploadedFile.new(Rails.root.join('public/simulation/equipment-placeholder.png'), 'image/png')
+      assert_difference 'IdentityDocumentUpload.count', 1 do
+        error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, kind) }
+        assert_includes error.message, 'could not extract'
+      end
+      assert_equal 'government_id', IdentityDocumentUpload.order(created_at: :desc).first.document_kind
+    end
+  end
+
   test 'ID extraction allowlists only requested fields and refuses missing addresses' do
     client = Aws::Textract::Client.new(stub_responses:true)
     fields = {'FIRST_NAME'=>'Maya','LAST_NAME'=>'Patel','ADDRESS'=>'123 Example Street','CITY_IN_ADDRESS'=>'Fremont','STATE_IN_ADDRESS'=>'CA','ZIP_CODE_IN_ADDRESS'=>'945361234','DOCUMENT_NUMBER'=>'do not retain'}
@@ -219,20 +252,11 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
     client.stub_responses(:analyze_id,{identity_documents:[{identity_document_fields:data.first(2)}]})
     assert_raises(Journeys::Error) { IdentityDocuments::Extractor.new(client:client).extract('fake','government_id') }
   end
-  test 'utility bill queries use only linked answers' do
-    blocks = {'full_name'=>'Maya Patel', 'home_address'=>@fields['home_address'], 'zip_code'=>'94536'}.flat_map.with_index do |(key,value),i|
-      [{id:"q#{i}",block_type:'QUERY',query:{alias:key,text:'Question'},relationships:[{type:'ANSWER',ids:["a#{i}"]}]},
-       {id:"a#{i}",block_type:'QUERY_RESULT',text:value}]
-    end
-    client=Aws::Textract::Client.new(stub_responses:true)
-    client.stub_responses(:analyze_document,{blocks:blocks})
-    assert_equal @fields,IdentityDocuments::Extractor.new(client:client).extract('fake','utility_bill')
-  end
   test 'direct simulation bypass is disabled and failed scan sends no donor request' do
     assert_raises(Journeys::Error) { Journeys::Workflow.new(@actor).request!(@listing.id,consent:'1',outcome:'pass') }
     login(3)
     assert_no_difference 'Exchange.count' do
-      post scan_identity_document_path(@listing),params:{processing_consent:'1',document_kind:'government_id',identity_document:Rack::Test::UploadedFile.new(Rails.root.join('public/simulation/equipment-placeholder.png'),'image/png')}
+      post scan_identity_document_path(@listing),params:{document_kind:'government_id',identity_document:Rack::Test::UploadedFile.new(Rails.root.join('public/simulation/equipment-placeholder.png'),'image/png')}
     end
     assert_response :redirect
     assert_equal 'failed',IdentityDocumentUpload.last.state
@@ -248,7 +272,7 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
       upload = Rack::Test::UploadedFile.new(file.path, 'image/png')
       assert_difference 'IdentityDocumentUpload.count', 1 do
         # Stubbed Textract returns no fields, but intake must reach extraction.
-        error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, 'utility_bill') }
+        error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, 'government_id') }
         assert_includes error.message, 'could not extract'
       end
       assert IdentityDocumentUpload.order(created_at: :desc).first.image_ciphertext
@@ -256,52 +280,10 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
       file.flush
       upload = Rack::Test::UploadedFile.new(file.path, 'image/png')
       assert_no_difference 'IdentityDocumentUpload.count' do
-        error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, 'utility_bill') }
+        error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, upload, 'government_id') }
         assert_includes error.message, 'up to 20 MB'
       end
     end
-  end
-
-  test 'unanswered utility bill queries return a friendly error and no donor request' do
-    # AWS omits Relationships when it cannot answer a query.
-    unanswered = {id: 'q1', block_type: 'QUERY', query: {alias: 'first_name', text: 'First name?'}}
-    Aws.config[:textract] = {stub_responses: {analyze_document: {blocks: [unanswered]}}}
-    login(3)
-    assert_no_difference 'Exchange.count' do
-      post scan_identity_document_path(@listing), params: {
-        processing_consent: '1', document_kind: 'utility_bill',
-        identity_document: Rack::Test::UploadedFile.new(Rails.root.join('public/simulation/equipment-placeholder.png'), 'image/png')}
-    end
-    assert_redirected_to new_equipment_request_path(@listing)
-    assert_includes flash[:alert], 'could not extract'
-    assert_equal 'failed', IdentityDocumentUpload.order(created_at: :desc).first.state
-  end
-
-  test 'missing answer ids and dangling answers are treated as incomplete extraction' do
-    client = Aws::Textract::Client.new(stub_responses: true)
-    [nil, [], [{type: 'ANSWER'}], [{type: 'ANSWER', ids: ['missing']}]].each do |relationships|
-      client.stub_responses(:analyze_document, {blocks: [{id: 'q', block_type: 'QUERY',
-        query: {alias: 'first_name', text: 'Name?'}, relationships: relationships}]})
-      error = assert_raises(Journeys::Error) { IdentityDocuments::Extractor.new(client: client).extract('fake', 'utility_bill') }
-      assert_includes error.message, 'could not extract'
-    end
-  end
-
-  test 'bill full name is split once and missing ZIP comes only from service address' do
-    values = {'service_name'=>'Sample Person', 'home_address'=>'123 Example Street, Fremont, CA 94536-1234'}
-    blocks = values.flat_map.with_index { |(key,value),i| [
-      {id:"q#{i}",block_type:'QUERY',query:{alias:key,text:'Question'},relationships:[{type:'ANSWER',ids:["a#{i}"]}]},
-      {id:"a#{i}",block_type:'QUERY_RESULT',text:value}] }
-    client = Aws::Textract::Client.new(stub_responses: true)
-    client.stub_responses(:analyze_document, {blocks: blocks})
-    fields = IdentityDocuments::Extractor.new(client: client).extract('fake','utility_bill')
-    assert_equal 'Sample', fields['first_name']
-    assert_equal 'Person', fields['last_name']
-    assert_equal '94536-1234', fields['zip_code']
-    blocks.last[:text] = '123 Example Street, Fremont, CA'
-    blocks << {id:'unrelated',block_type:'LINE',text:'Utility company ZIP 95899'}
-    client.stub_responses(:analyze_document, {blocks: blocks})
-    assert_raises(Journeys::Error) { IdentityDocuments::Extractor.new(client: client).extract('fake','utility_bill') }
   end
 
   test 'requester can correct name but cannot submit blank names' do

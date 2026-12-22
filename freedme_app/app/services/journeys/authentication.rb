@@ -59,7 +59,8 @@ module Journeys
             AccountContact.create!(account_id: account.id, kind: "mobile", value_ciphertext: Support.encrypt(pending.fetch("phone")),
               lookup_hmac: challenge.phone_lookup_hmac, key_version: "fictional-seed-v1", verified_at: Time.current)
             Integrations::SmsConsent.grant!(account, key: "registration-#{challenge.id}") if pending["sms_consent"] == true
-            Support.notify(account, "registration_welcome", {display_name: account.display_name})
+            Support.notify(account, "registration_welcome", {display_name: account.display_name}, key: "registration-welcome-#{account.id}")
+            Integrations::RegistrationAlert.enqueue!(account, phone: pending.fetch("phone"))
           end
           raise Error, 'Moderators and administrators must use Staff Sign In.' if Staff::Authentication.staff?(account)
           Support.active!(account)

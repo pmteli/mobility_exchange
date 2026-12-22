@@ -1,0 +1,66 @@
+name: freedme-loadtest
+x-environment: &environment
+  RAILS_ENV: production
+  DATABASE_URL: postgres://freedme_demo:${LOADTEST_DB_PASSWORD:?required}@loadtest-db/freedme_hosted_demo
+  SECRET_KEY_BASE: ${LOADTEST_SECRET:?required}
+  FREEDME_HOSTED_DEMO: 'true'
+  FREEDME_LOAD_TEST: isolated-fictional-only
+  LOADTEST_ORIGIN: ${LOADTEST_ORIGIN:-http://web:3000}
+  SMS_PROVIDER: simulated
+  EMAIL_PROVIDER: test
+  TEXTRACT_ENABLED: 'false'
+  REKOGNITION_ENABLED: 'false'
+  ANALYTICS_ENABLED: 'false'
+  PHOTO_BACKGROUND_ENABLED: 'false'
+  RAILS_LOG_LEVEL: info
+  RAILS_MAX_THREADS: '5'
+services:
+  loadtest-db:
+    image: postgres:18.6
+    environment:
+      POSTGRES_DB: freedme_hosted_demo
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LOADTEST_DB_ADMIN_PASSWORD:?required}
+      APP_DB_PASSWORD: ${LOADTEST_DB_PASSWORD:?required}
+    volumes:
+      - loadtest_database:/var/lib/postgresql
+      - ../deploy/lightsail/init-db.sh:/docker-entrypoint-initdb.d/10-app-user.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d freedme_hosted_demo']
+      interval: 3s
+      retries: 20
+  web:
+    image: freedme-loadtest:local
+    build:
+      context: ..
+      dockerfile: deploy/lightsail/Dockerfile
+    environment: *environment
+    depends_on:
+      loadtest-db: {condition: service_healthy}
+    ports: ['127.0.0.1:3003:3000']
+    volumes:
+      - .:/app/loadtest
+      - ./initializer.rb:/app/config/initializers/zz_loadtest.rb:ro
+      - loadtest_storage:/app/storage
+  worker:
+    image: freedme-loadtest:local
+    environment: *environment
+    command: [bin/rails, runner, script/journey_worker.rb]
+    depends_on:
+      loadtest-db: {condition: service_healthy}
+    volumes:
+      - ./initializer.rb:/app/config/initializers/zz_loadtest.rb:ro
+      - loadtest_storage:/app/storage
+  k6:
+    image: grafana/k6:1.4.2
+    profiles: [tools]
+    user: "0:0"
+    volumes: ['.:/work']
+    working_dir: /work
+    environment:
+      BASE_URL: http://web:3000
+      MODE: ${MODE:-smoke}
+    entrypoint: [k6]
+volumes:
+  loadtest_database:
+  loadtest_storage:

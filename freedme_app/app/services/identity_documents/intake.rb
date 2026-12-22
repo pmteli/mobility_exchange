@@ -10,7 +10,8 @@ module IdentityDocuments
       Journeys::Support.active!(actor, listing)
       raise Journeys::Error, 'You cannot request your own equipment.' if listing.donor_id == actor.id
       raise Journeys::Error, 'This item is no longer available.' unless listing.status == 'available'
-      raise Journeys::Error, 'Choose a document type.' unless %w[utility_bill government_id].include?(kind)
+      raise Journeys::Error, 'Upload a government-issued ID showing your name and address.' unless %w[drivers_license senior_citizen_id government_id].include?(kind)
+      kind = 'government_id' # All three choices use the existing ID extraction and storage policy.
       unless upload.respond_to?(:tempfile) && upload.size.between?(1, 20.megabytes)
         raise Journeys::Error, 'Upload one JPEG or PNG image, up to 20 MB.'
       end
