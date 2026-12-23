@@ -1,3 +1,8 @@
+<section class="panel" id="support" aria-labelledby="support-title">
+  <h2 id="support-title">Contact &amp; support</h2>
+  <p>For help with your account, a pickup, or a loan, email <%= mail_to "inquiry@mobilityexchange.org" %>.</p>
+  <p>For your privacy, please leave identity documents and verification codes out of your email.</p>
+</section>
 <div class="donor-tabs journey-tabs" data-tab-memory="resources-tabs" role="tablist" aria-label="<%= t('resources.tabs_label') %>">
   <button type="button" role="tab" id="tab-help" aria-controls="panel-help" aria-selected="true" tabindex="0" data-action="journey-tab"><%= t("resources.help_tab") %></button>
   <button type="button" role="tab" id="tab-faq" aria-controls="panel-faq" aria-selected="false" tabindex="-1" data-action="journey-tab"><%= t("resources.faq_tab") %></button>
@@ -29,15 +34,6 @@
 <section role="tabpanel" id="panel-team" aria-labelledby="tab-team" hidden>
   <div class="reading">
     <h2><%= t("resources.team_tab") %></h2>
-    <p><%= t("resources.team_intro") %></p>
-    <p><%= t("resources.team_description") %></p>
-    <h3><%= t("resources.team_founders_title") %></h3>
-    <ul>
-      <% t("resources.team_founders").each do |founders| %>
-        <li><%= founders %></li>
-      <% end %>
-    </ul>
-    <h3><%= t("resources.team_contact_title") %></h3>
-    <p><%= t("resources.team_contact_intro") %> <%= mail_to t("resources.team_contact_email") %></p>
+    <%= render "pages/team_content", heading: :h3 %>
   </div>
 </section>

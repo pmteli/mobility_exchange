@@ -6,7 +6,8 @@ module Integrations
   class TwilioClient
     class DeliveryError < StandardError; end
     def self.live?
-      ENV["FREEDME_RECORDING_MODE"] != "true" && ENV.fetch("SMS_PROVIDER", "simulated") == "twilio"
+      return false if ENV["FREEDME_RECORDING_MODE"] == "true" || ENV["SMS_PROVIDER"] != "twilio"
+      !Journeys::Support.production? || %w[TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_VERIFY_SERVICE_SID TWILIO_MESSAGING_SERVICE_SID].all? { |key| ENV[key].present? }
     end
 
     def post(host, path, fields)

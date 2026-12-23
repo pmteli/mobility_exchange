@@ -21,7 +21,7 @@ class ResourcesFaqTest < ActionDispatch::IntegrationTest
       assert_select "a[href='mailto:info@MobilityExchange.org']"
     end
     assert_not_includes response.body, "Team profiles coming soon"
-    assert_select "footer a[href='/resources#panel-team']", text: "Our Team"
+    assert_select "footer a[href='/our-team']", text: "Our Team"
     assert_select "#panel-help", text: /Community resource directory preview/, count: 0
     assert_select "#panel-faq[hidden] details", count: 31
     I18n.t("resources.faqs").each_key do |key|

@@ -1,0 +1,10 @@
+<p><%= t("resources.team_intro") %></p>
+<p><%= t("resources.team_description") %></p>
+<%= content_tag(heading, t("resources.team_founders_title")) %>
+<ul>
+  <% t("resources.team_founders").each do |founders| %>
+    <li><%= founders %></li>
+  <% end %>
+</ul>
+<%= content_tag(heading, t("resources.team_contact_title")) %>
+<p><%= t("resources.team_contact_intro") %> <%= mail_to t("resources.team_contact_email") %></p>

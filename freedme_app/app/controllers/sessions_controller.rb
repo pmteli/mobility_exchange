@@ -1,5 +1,5 @@
 class SessionsController < ApplicationController
-  before_action :local_only
+  before_action :require_workflows
   def new; end
   def create
     pending = Journeys::Authentication.start!(mobile: params[:mobile])
@@ -44,7 +44,7 @@ class SessionsController < ApplicationController
     redirect_to root_path, notice: "Signed out."
   end
   private
-  def local_only
+  def require_workflows
     head :service_unavailable unless Journeys::Support.enabled?
   end
 end

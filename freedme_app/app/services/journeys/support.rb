@@ -1,13 +1,32 @@
 module Journeys
   module Support
     def self.enabled?
-      Rails.env.development? || Rails.env.test? || Rails.configuration.x.hosted_demo == true
+      production? || test_tools?
+    end
+    def self.production?
+      Rails.configuration.x.production_workflows == true
+    end
+    def self.test_tools?
+      !production? && (Rails.env.development? || Rails.env.test? || Rails.configuration.x.hosted_demo == true)
+    end
+    def self.require_test_tools!
+      raise Error, "Test tools are disabled." unless test_tools?
+    end
+    def self.simulated_sms?
+      test_tools? && !Integrations::TwilioClient.live?
+    end
+    def self.verification_guard!
+      guard!
+      raise Error, "Mobile verification is temporarily unavailable." if production? && !Integrations::TwilioClient.live?
+    end
+    def self.key_version
+      production? ? "production-v1" : "fictional-seed-v1"
     end
     def self.guard!
-      raise Error, "Local simulated workflows are disabled in production." unless enabled?
+      raise Error, "Account workflows are disabled." unless enabled?
     end
     def self.key
-      Rails.application.key_generator.generate_key("freedme fictional seed contacts v1", 32)
+      Rails.application.key_generator.generate_key(production? ? "freedme production contacts v1" : "freedme fictional seed contacts v1", 32)
     end
     def self.encrypt(value)
       ActiveSupport::MessageEncryptor.new(key).encrypt_and_sign(value.to_s)
@@ -33,7 +52,7 @@ module Journeys
     end
     def self.audit(actor, action, record)
       AuditEvent.create!(actor_id: actor.id, action: action, entity_type: record.class.name,
-        entity_id: record.id, reason_code: "local_simulation", correlation_id: SecureRandom.uuid)
+        entity_id: record.id, reason_code: (production? ? "workflow" : "local_simulation"), correlation_id: SecureRandom.uuid)
     end
     def self.active!(actor, listing = nil)
       raise Error, "This account is not active." unless actor.status == "active"

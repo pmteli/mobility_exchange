@@ -11,7 +11,7 @@ while running
     Privacy::ManagedBackup.run_due!
     Analytics::Maintenance.run!
   rescue StandardError => error
-    Rails.logger.error("Local journey timer failed: #{error.class.name}; retrying in 30 seconds")
+    Rails.logger.error("Journey worker failed: #{error.class.name}; retrying in 30 seconds")
   end
   sleep 30 if running
 end

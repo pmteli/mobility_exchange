@@ -18,7 +18,8 @@ Backups
 - Manual: bin/rails privacy:backup. Maintenance: bin/rails privacy:maintain.
 - Backups use a consistent PostgreSQL snapshot and exclude all identity source image bytes, even before their seven-day deadline. Extracted identity fields are retained in encrypted database backups. Restoring a backup cannot restore source identity images.
 - This backs up the DATABASE only, not equipment photo files, application encryption keys, environment secrets, infrastructure or executable code. It is not a full disaster-recovery image. Do not add raw identity uploads to a filesystem backup.
-- Existing external backups/snapshots/copied uploads: user confirmed NONE on 14 November 2026. If this changes, update the erasure inventory before creating those copies.
+- Production copies encrypted database backups and donor equipment JPEGs to private Oregon S3 every 15 minutes. The count above refers to local database files only. Recovery settings are held separately in Parameter Store.
+- Permanent erasure requires an owner to stop sync, purge and verify the managed S3 prefix before local execution, then create a clean backup and resume sync. The .offsite marker blocks premature erasure. Follow deploy/production/RECOVERY.md and include any temporary recovery copies.
 - Old backups and privacy review files are invalidated before a permanent erasure. The next backup contains the post-erasure database. Failure during erasure may remove backups even if SQL rolls back; a fresh backup can be created after resolving the failure. No obsolete backup should be restored after an erasure.
 
 Deletion controls

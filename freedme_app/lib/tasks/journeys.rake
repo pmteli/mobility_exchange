@@ -8,7 +8,7 @@ end
 namespace :journeys do
   desc "Re-key only the five fictional seed phone contacts after installing a stable local secret"
   task refresh_fixture_contacts: :environment do
-    Journeys::Support.guard!
+    Journeys::Support.require_test_tools!
     require Rails.root.join("db/seeds/journeys")
     AccountContact.transaction do
       JourneySeeds::PEOPLE.each do |n, _name, _town, _role, phone|

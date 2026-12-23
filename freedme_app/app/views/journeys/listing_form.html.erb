@@ -2,12 +2,27 @@
 <h1><%= @listing ? "Edit Equipment" : "Offer equipment to a neighbor." %></h1>
 <p class="muted">Submitted listings stay private until a moderator screens them.</p>
 <div class="steps"><span class="active">1 · Describe</span><span>2 · Submit for review</span><span>3 · Connect</span></div>
+<% if @categories.empty? %>
+  <p class="note warn" role="alert">We can’t accept equipment listings right now. Please try again later.</p>
+  <%= link_to "Back to My Activity", activity_path %>
+<% else %>
 <%= form_with url: @listing ? update_listing_path(@listing) : listings_path, method: @listing ? :patch : :post, scope: :listing, class: "panel reading journey-form" do |f| %>
 <p class="note">Photos remain private until moderator approval.</p>
 <div class="form-grid">
 <div class="wide"><%= f.label :title, "Listing title" %><%= f.text_field :title, value: @data['title'], required: true, maxlength: 120, placeholder: "Example: Folding walker" %></div>
-<div><%= f.label :category_id, "Category" %><%= f.select :category_id, @categories.map { |c| [c.name,c.id] }, {selected: @data['category_id']}, {required: true} %></div>
+<div><%= f.label :category_id, "Category" %><%= f.select :category_id, @categories.map { |c| [c.code == "walkers" ? "Walkers (including adult rollators)" : c.name, c.id] }, {include_blank: "Choose a category", selected: @data['category_id']}, {required: true} %></div>
 <div><%= f.label :public_locality, "Location" %><%= f.text_field :public_locality, list: "bay-area-locations", autocomplete: "off", value: @data['public_locality'], required: true, maxlength: 160, placeholder: "ZIP code or town name", aria: {describedby: "location-help"} %><small id="location-help">Type a town name or ZIP code to see suggestions across the nine-county San Francisco Bay Area. Do not enter a street address.</small></div>
+<% if (other = @categories.find { |category| category.code == "other" }) %>
+  <% selected_other = @data["category_id"] == other.id %>
+  <fieldset class="wide" data-other-equipment="<%= other.id %>" <%= "hidden" unless selected_other %>>
+    <legend>Other equipment</legend>
+    <p>Choose Other only for non-powered mobility or accessibility aids that don’t fit a listed category. For an adult rollator, choose Walkers.</p>
+    <%= f.label :other_equipment_type, "What type of equipment is it?" %>
+    <%= f.text_field :other_equipment_type, value: @data["other_equipment_type"], maxlength: 80, placeholder: "Example: Transfer bench", required: selected_other, disabled: !selected_other %>
+    <label class="check"><%= f.check_box :other_eligible, checked: @data["other_eligible"] == "1", required: selected_other, disabled: !selected_other, include_hidden: false %>
+      <span>I confirm this is a non-powered mobility or accessibility aid.</span></label>
+  </fieldset>
+<% end %>
 <div><%= f.label :offer_kind, "Gift or loan" %><%= f.select :offer_kind, [['Free to keep','gift'],['Free Loan','loan']], {selected: @data['offer_kind']}, required: true, data: {loan_toggle: true} %></div>
 <div data-loan-field <%= 'hidden' unless @data['offer_kind'] == 'loan' %>><%= f.label :loan_until, "Loan Until" %><%= f.date_field :loan_until, value: @data['loan_until'], min: Date.tomorrow, disabled: @data['offer_kind'] != 'loan', required: @data['offer_kind'] == 'loan' %></div>
 <div><%= f.label :condition_code, "Condition" %><%= f.select :condition_code, [['New','new'],['Gently used','gently_used'],['Good','good'],['Requires Repairs','requires_repairs']], {selected: @data['condition_code']}, {required: true} %></div>
@@ -15,15 +30,15 @@
 </div>
 <fieldset data-required-group class="equipment-upload" data-screening-url="<%= photo_screenings_path %>"><legend>Equipment photos</legend>
 <% unless EquipmentMedia::Moderation.enabled? %><p class="note warn">Automated image screening is awaiting AWS setup. You can fill out this form, but new photos cannot be submitted until screening is connected.</p><% end %>
-<p id="photo-help">Choose photos one at a time or together. Each selection adds to your photos; use Remove to discard one. Add 1–5 JPEG or PNG photos, up to 5 MB each (25 megapixels maximum). Include a clear photo of the whole equipment; close-ups are welcome too. Photos that pass screening for people, food, adult and prohibited content can be submitted for moderator review. Use photos of the actual equipment, without people, addresses or private information.</p>
+<p id="photo-help">Choose photos one at a time or together. Each selection adds to your photos; use Remove to discard one. Add 1–5 JPG, JPEG, or PNG photos, up to 25 MB and 64 megapixels each. Your device automatically resizes large photos before upload. Your originals stay unchanged. Include a clear photo of the whole equipment; close-ups are welcome too. Photos that pass screening for people, food, adult and prohibited content can be submitted for moderator review. Use photos of the actual equipment, without people, addresses or private information.</p>
 <% existing_photos = @listing ? equipment_photos(@listing.current_revision_id).to_a : [] %>
 <% if existing_photos.any? %><div class="photo-choices"><% existing_photos.each do |photo| %><div class="existing-photo"><%= image_tag equipment_photo_path(photo), alt: "Existing equipment photo #{photo.slot}" %><span>Image <%= photo.slot %></span><label class="check"><%= check_box_tag "listing[remove_photo_ids][]", photo.id, Array(@data['remove_photo_ids']).include?(photo.id), id: "remove_photo_#{photo.id}" %> Remove photo <%= photo.slot %></label></div><% end %></div><% end %>
 <%= f.label :photos, existing_photos.any? ? "Add or replace photos" : "Choose equipment photos" %>
-<%= f.file_field :photos, multiple: true, accept: "image/jpeg,image/png", data: {equipment_upload: true}, aria: {describedby: "photo-help photo-upload-error"} %>
+<%= f.file_field :photos, multiple: true, data: {equipment_upload: true}, aria: {describedby: "photo-help photo-upload-error"} %>
 <div class="equipment-camera-actions" data-equipment-camera-actions hidden>
 <button type="button" class="button-link" data-equipment-camera-button aria-describedby="camera-help"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4v14H4z"/><circle cx="12" cy="13" r="4"/></svg> Take Photo</button>
-<input type="file" id="equipment-camera" data-equipment-camera accept="image/jpeg,image/png" capture="environment" aria-label="Take an equipment photo" hidden>
-<p id="camera-help" class="muted">Take one photo at a time, or use Choose Files above to select existing photos. Camera availability depends on your device and browser. Photos must be JPEG or PNG, up to 5 MB each.</p>
+<input type="file" id="equipment-camera" data-equipment-camera accept="image/jpeg,image/png,.jpg,.jpeg,.png" capture="environment" aria-label="Take an equipment photo" hidden>
+<p id="camera-help" class="muted">Take one photo at a time, or use Choose Files above to select existing photos. Camera availability depends on your device and browser. For very large photos, use standard camera mode.</p>
 </div>
 <p id="photo-upload-error" class="error-text" role="alert"></p><div class="photo-choices" data-upload-previews></div><div data-photo-errors aria-live="polite"></div>
 <% if flash[:alert] %><small>Your text entries are preserved. Please reselect any new photos before submitting again.</small><% end %>
@@ -33,3 +48,4 @@
 <div class="actions"><%= f.button "Submit for review", class: "primary", data: {equipment_submit: true}, aria: {describedby: "photo-upload-error"} %><%= link_to "Cancel and discard edits", activity_path, class: "button-link" %></div><% end %>
 
 <%= render "shared/location_options" %>
+<% end %>

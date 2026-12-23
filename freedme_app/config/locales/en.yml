@@ -76,7 +76,7 @@ en:
         answer: "FreeDME serves community members across the San Francisco Bay Area. Visit %{website} to browse equipment, offer an item, or request equipment."
       equipment:
         question: "What equipment can I offer or request?"
-        answer: "Categories include manual wheelchairs, walkers, canes, crutches, shower chairs, and commodes. An “Other” category lets donors submit additional equipment for review."
+        answer: "Categories include manual wheelchairs, walkers, canes, crutches, shower chairs, and commodes. Choose Walkers for adult rollators. For another non-powered mobility or accessibility aid, choose Other and name the item. A moderator reviews it and may change its category."
       cost:
         question: "Does the equipment cost anything?"
         answer: "Equipment offered through FreeDME is free to keep or borrow. You do not need insurance paperwork or proof of income."
@@ -94,13 +94,13 @@ en:
         answer: "Describe the equipment’s condition, dimensions, weight, capacity, whether it folds, and anything else a recipient should know. Include clear photos and accurate information about its functionality and any repairs it needs."
       photos:
         question: "Which equipment photos can I upload?"
-        answer: "Add 1–5 JPEG or PNG photos, up to 5 MB and 25 megapixels each. Choose photos one at a time or together; each selection adds to your current photos. On a mobile device, use Take Photo to photograph the equipment. Use photos of the actual item without people, addresses or private information."
+        answer: "Add 1–5 JPG, JPEG, or PNG photos, up to 25 MB and 64 megapixels each. Your device automatically resizes large photos before upload. Choose photos one at a time or together; each selection adds to your current photos. On a mobile device, use Take Photo to photograph the equipment. Use photos of the actual item without people, addresses or private information."
       photo_screening:
         question: "Are close-up equipment photos allowed?"
         answer: "Yes. Close-ups are welcome. Include a clear photo of the whole equipment when possible. Photos that pass screening for people, food, adult and prohibited content can be submitted for moderator review. Wait for screening to finish and remove photos marked REJECTED before submitting. Automated acceptance does not replace moderator review of the listing."
       identity_upload:
         question: "Which identity documents and file formats can I use?"
-        answer: "Upload one clear JPEG or PNG image, up to 20 MB. PDFs are not supported. A driver’s license clearly showing your name and address is preferable; another government-issued ID is also acceptable. Choose an existing image or use Take Photo on a mobile device. Wait for scanning to finish before checking the extracted details."
+        answer: "Upload one clear JPG, JPEG, or PNG image, up to 20 MB. PDFs are not supported. A driver’s license clearly showing your name and address is preferable; another government-issued ID is also acceptable. Choose an existing image or use Take Photo on a mobile device. Wait for scanning to finish before checking the extracted details."
       identity_reuse:
         question: "Do I need to verify my identity for every request?"
         answer: "No. Valid, confirmed identity details can be reused for another equipment request for up to 30 days. If the verification expires, is reset or is revoked, you will need to upload a new document."

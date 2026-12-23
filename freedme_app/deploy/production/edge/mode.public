@@ -1,0 +1,4 @@
+# Caddy manages public certificates and renewal for both names.
+tls {
+	issuer acme
+}

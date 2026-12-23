@@ -3,7 +3,7 @@ module Journeys
     class RegistrationRequired < Error; end
 
     def self.start!(mobile:, name: nil, locality: nil, registration: false, sms_consent: false, client: Integrations::TwilioClient.new)
-      Support.guard!
+      Support.verification_guard!
       phone = Support.phone(mobile)
       hmac = Support.digest(phone)
       contact = AccountContact.find_by(kind: "mobile", lookup_hmac: hmac, revoked_at: nil, staff_notification: false)
@@ -38,7 +38,7 @@ module Journeys
       raise Error, "Unable to send the verification code. Please try again later."
     end
     def self.verify!(pending, code, client: Integrations::TwilioClient.new)
-      Support.guard!
+      Support.verification_guard!
       raise Error, "Request a new sign-in code." unless pending
       account = nil
       failure = nil
@@ -57,7 +57,7 @@ module Journeys
             account = Account.create!(display_name: pending.fetch("name"), public_locality: pending.fetch("locality"))
             %w[donor recipient].each { |role| AccountRole.create!(account_id: account.id, role: role) }
             AccountContact.create!(account_id: account.id, kind: "mobile", value_ciphertext: Support.encrypt(pending.fetch("phone")),
-              lookup_hmac: challenge.phone_lookup_hmac, key_version: "fictional-seed-v1", verified_at: Time.current)
+              lookup_hmac: challenge.phone_lookup_hmac, key_version: Journeys::Support.key_version, verified_at: Time.current)
             Integrations::SmsConsent.grant!(account, key: "registration-#{challenge.id}") if pending["sms_consent"] == true
             Support.notify(account, "registration_welcome", {display_name: account.display_name}, key: "registration-welcome-#{account.id}")
             Integrations::RegistrationAlert.enqueue!(account, phone: pending.fetch("phone"))
@@ -80,7 +80,7 @@ module Journeys
         client.check_verification(challenge.provider_sid, code)
       else
         # Changing providers invalidates pending simulation codes.
-        !Integrations::TwilioClient.live? && ActiveSupport::SecurityUtils.secure_compare(challenge.code_digest, Support.digest(code))
+        Support.simulated_sms? && ActiveSupport::SecurityUtils.secure_compare(challenge.code_digest, Support.digest(code))
       end
     end
   end

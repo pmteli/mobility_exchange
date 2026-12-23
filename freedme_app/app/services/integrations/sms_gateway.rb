@@ -9,7 +9,7 @@ module Integrations
         account_id = owners.first if owners.one?
       end
       body = I18n.interpolate(I18n.t!("sms.#{template}"), parameters.symbolize_keys.merge(link: SmsLinks.url(template)))
-      if TwilioClient.live?
+      unless Journeys::Support.simulated_sms?
         body += " " + I18n.t!("sms_delivery.opt_out_footer")
         return SmsDelivery.create_or_find_by!(idempotency_key: idempotency_key || SecureRandom.uuid) do |message|
           message.assign_attributes(recipient_account_id: account_id, recipient_ciphertext: Journeys::Support.encrypt(to),

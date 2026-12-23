@@ -1,10 +1,10 @@
 <p class="eyebrow">My Activity</p><h1>Hello, <%= current_account.display_name %></h1>
 <% if @roles.include?("moderator") %><div class="actions"><%= link_to 'Reset Identity Verification', new_staff_identity_reset_path, class: 'button-link' %></div><% end %>
 <% if (@roles & %w[administrator moderator]).any? %><p><%= link_to "Website analytics", admin_analytics_path %></p><% end %>
-<% if @roles.include?("administrator") %><p><%= link_to "Privacy administration", privacy_review_path %> · <%= link_to "Privacy operations guide", privacy_operations_path %> · <%= link_to "Test data tools", test_data_path %></p><% end %>
+<% if @roles.include?("administrator") %><p><%= link_to "Privacy administration", privacy_review_path %> · <%= link_to "Privacy operations guide", privacy_operations_path %><% if Journeys::Support.test_tools? %> · <%= link_to "Test data tools", test_data_path %><% end %></p><% end %>
 <%= render "privacy_controls/backup_recovery", status: @backup_status if @roles.include?("administrator") %>
 <div class="donor-tabs journey-tabs" data-tab-memory="activity-<%= current_account.id %>" role="tablist" aria-label="My Activity sections">
-<% sections = @roles.include?("moderator") ? [["review","Listing Reviews"],["documents","Identity Documents"],["followups","Follow-up Tasks"],["messages",(Integrations::TwilioClient.live? ? "SMS Messages" : "SMS Messages")]] : [["inventory","My Equipment"],["requests","Requests & Handoffs"],["questions","Questions & Answers"],["messages",(Integrations::TwilioClient.live? ? "SMS Messages" : "SMS Messages")]] %>
+<% sections = @roles.include?("moderator") ? [["review","Listing Reviews"],["documents","Identity Documents"],["followups","Follow-up Tasks"],["messages","SMS Messages"]] : [["inventory","My Equipment"],["requests","Requests & Handoffs"],["questions","Questions & Answers"],["messages","SMS Messages"]] %>
 <% sections.each_with_index do |(key,label),i| %><button type="button" role="tab" id="tab-<%= key %>" aria-controls="panel-<%= key %>" aria-selected="<%= i == 0 %>" tabindex="<%= i == 0 ? 0 : -1 %>" data-action="journey-tab"><%= label %></button><% end %></div>
 <% sections.each_with_index do |(key,label),i| %><section class="panel" role="tabpanel" id="panel-<%= key %>" aria-labelledby="tab-<%= key %>" <%= 'hidden' unless i == 0 %>><h2><%= label %></h2>
 <% case key; when "documents" %>
@@ -56,14 +56,30 @@
 <%= button_to "Delete photo #{photo.slot}", delete_listing_photo_path(listing, photo_id: photo.id), method: :delete, disabled: review_photos.length <= 1 %>
 </div><% end %></div>
 <p class="note">Keep at least one photo. If all photos are unsuitable, reject the listing and ask the donor to replace them.</p>
-<%= form_with url: review_listing_path(listing), namespace: "review_#{listing.id}", class: "journey-form" do |f| %><p>Review every photo for private information and inappropriate content before approving. Photo screening is not a safety certification or a recall review.</p><%= f.label :reason, "Review notes (optional)" %><%= f.text_area :reason, maxlength: 2000 %><div class="actions"><%= button_tag "Approve & Publish", name: "decision", value: "approve", class: "primary" %><%= button_tag "Reject", name: "decision", value: "reject" %></div><% end %></article><% end %>
+<%= form_with url: review_listing_path(listing), namespace: "review_#{listing.id}", class: "journey-form" do |f| %><p>Review every photo for private information and inappropriate content before approving. Photo screening is not a safety certification or a recall review.</p><%= f.hidden_field :revision_id, value: revision.id %>
+<% if revision.configuration.category.code == "other" %>
+  <fieldset><legend>Other equipment · <%= revision.other_equipment_type %></legend>
+    <p>Reject powered devices and items unrelated to mobility or accessibility. Check damage, missing parts, cleaning, dimensions, fit, stability, moving parts, locks, mounting and manufacturer limits. Choose a more specific category when one fits.</p>
+    <%= f.label :review_category_id, "Publish under" %>
+    <%= f.select :review_category_id, @review_categories.map { |category| [category.name, category.id] }, selected: revision.configuration.category_id, include_blank: "Choose a category" %>
+    <label class="check"><%= f.check_box :other_checked %> I checked the item and photos and confirm this is an eligible non-powered mobility or accessibility aid.</label>
+  </fieldset>
+<% end %>
+<% if Journeys::Support.production? %>
+  <fieldset><legend>Required for approval</legend>
+    <%= f.label :recall_source, "Recall search source (HTTPS URL)" %><%= f.text_field :recall_source %>
+    <%= f.label :product, "Product identification checked" %><%= f.text_field :product %>
+    <%= f.label :cleared do %><%= f.check_box :cleared %> I checked the disclosures and found no matching recall for this product.<% end %>
+  </fieldset>
+<% end %>
+<%= f.label :reason, "Review notes (optional)" %><%= f.text_area :reason, maxlength: 2000 %><div class="actions"><%= button_tag "Approve & Publish", name: "decision", value: "approve", class: "primary" %><%= button_tag "Reject", name: "decision", value: "reject" %></div><% end %></article><% end %>
 <% when "followups" %>
 <p>Created after seven days reserved without handoff confirmation. Record contacts and findings; resolution does not assert a physical transfer.</p>
 <% if @tasks.empty? %><p>No follow-up tasks.</p><% end %>
 <% @tasks.each do |task| %><article class="panel journey-card"><h3>Unconfirmed handoff</h3><span class="badge"><%= task.state.upcase %></span><% exchange = Exchange.find(task.exchange_id) %><p><%= ListingRevision.find(exchange.revision_id).title %> · Donor: <%= exchange.donor.display_name %> · Recipient: <%= exchange.requester.display_name %></p>
 <% if %w[open in_progress].include?(task.state) %><%= form_with url: resolve_task_path(task), namespace: "task_#{task.id}", class: "journey-form" do |f| %><label class="check"><%= check_box_tag :donor_contacted, "1", false, id: "donor_contacted_#{task.id}" %> Donor contacted</label><label class="check"><%= check_box_tag :recipient_contacted, "1", false, id: "recipient_contacted_#{task.id}" %> Recipient contacted</label><%= f.label :outcome %><%= f.select :outcome, [['Reported handoff occurred','handoff_confirmed'],['Not handed off','not_handed_off'],['Unable to reach','unable_to_reach'],['Cancelled','cancelled']] %><%= f.label :notes %><%= f.text_area :notes, required: true %><%= f.button "Resolve follow-up" %><% end %><% else %><p>Outcome: <%= task.outcome&.humanize %></p><% end %></article><% end %>
 <% when "messages" %>
-<% if Integrations::TwilioClient.live? %><p>Delivery status reflects the latest provider update.</p>
+<% if !Journeys::Support.simulated_sms? %><p>Delivery status reflects the latest provider update.</p>
 <% else %><p>No text messages are sent in this test environment. Your saved preference controls consent for real notifications; test message previews may still appear below.</p><% end %>
-<% @messages.each do |message| %><article class="panel journey-card"><span class="badge"><%= Integrations::TwilioClient.live? ? (message.delivery_status.presence || message.state).upcase : "TEST" %></span><p><%= sms_message_body(message.body) %></p><small><%= message.created_at %></small></article><% end %>
+<% @messages.each do |message| %><article class="panel journey-card"><span class="badge"><%= !Journeys::Support.simulated_sms? ? (message.delivery_status.presence || message.state).upcase : "TEST" %></span><p><%= sms_message_body(message.body) %></p><small><%= message.created_at %></small></article><% end %>
 <% end %></section><% end %>

@@ -3,7 +3,7 @@ class TestDataController < ApplicationController
   before_action :require_hosted_administrator
 
   def index
-    return head :not_found unless Journeys::Support.enabled?
+    return head :not_found unless Journeys::Support.test_tools?
     response.headers["Cache-Control"] = "no-store"
     @accounts = Account.where(id: (1..5).map { |n| "019a0000-0000-7000-8000-#{format('%012d', n)}" }).order(:display_name)
     @mobile_numbers = AccountContact.where(account_id: @accounts.select(:id), kind: "mobile", revoked_at: nil).to_h do |contact|

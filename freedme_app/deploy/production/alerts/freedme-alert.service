@@ -1,0 +1,15 @@
+[Unit]
+Description=FreeDME production backup alerts
+After=network-online.target
+[Service]
+Type=oneshot
+User=ubuntu
+EnvironmentFile=/etc/freedme-alert.env
+StateDirectory=freedme-alert
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ExecStart=/usr/bin/python3 -I /usr/local/lib/freedme/backup_alert.py

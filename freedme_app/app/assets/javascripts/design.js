@@ -106,13 +106,85 @@
  let submitting = false;
  let files = [...input.files], queue = Promise.resolve();
  const checks = new WeakMap();
- const syncFiles = () => { const data = new DataTransfer(); files.forEach(file => data.items.add(file)); input.files = data.files; };
- const valid = file => ['image/jpeg','image/png'].includes(file.type) && file.size > 0 && file.size <= 5*1024*1024;
+ // FR005/FR035. Keep the original on the device. Screen and submit the same file.
+ const prepared = new WeakMap();
+ const MB = 1024 * 1024;
+ const validSize = file => file.size > 0 && file.size <= 25 * MB;
+ const syncFiles = () => {
+  const data = new DataTransfer();
+  files.forEach(file => { if (prepared.has(file)) data.items.add(prepared.get(file)); });
+  input.files = data.files;
+ };
+ // Read dimensions before decoding so a tiny compressed file cannot request a huge canvas.
+ const dimensions = bytes => {
+  if (bytes.getUint32(0) === 0x89504e47 && bytes.getUint32(4) === 0x0d0a1a0a) {
+   for (let i=8; i+8 <= bytes.byteLength; i+=12+bytes.getUint32(i)) {
+    const type = bytes.getUint32(i+4);
+    if (type === 0x6163544c) throw new Error('animated'); // acTL
+    if (type === 0x49444154) return [bytes.getUint32(16), bytes.getUint32(20), "image/png"]; // IDAT
+   }
+  } else if (bytes.getUint16(0) === 0xffd8) {
+   let i = 2;
+   while (i+9 <= bytes.byteLength && bytes.getUint8(i) === 0xff) {
+    while (bytes.getUint8(i) === 0xff) i++;
+    const marker = bytes.getUint8(i++);
+    if ([0xc0,0xc1,0xc2].includes(marker)) return [bytes.getUint16(i+5), bytes.getUint16(i+3), "image/jpeg"];
+    const length = bytes.getUint16(i);
+    if (marker === 0xda || length < 2) break;
+    i += length;
+   }
+  }
+  throw new Error('format');
+ };
+ const prepare = async file => {
+  const bytes = await file.arrayBuffer();
+  const [width,height,type] = dimensions(new DataView(bytes));
+  if (!width || !height) throw new Error('format');
+  if (width * height > 64000000) throw new Error('large');
+  // Use the detected format for previews, resizing and upload. Rails fully decodes the image.
+  if (file.type !== type) file = new File([bytes], type === 'image/png' ? 'equipment.png' : 'equipment.jpg', {type});
+  if (file.size <= 5 * MB && width * height <= 25000000) return file;
+  const image = new Image();
+  const canvas = document.createElement('canvas');
+  const url = URL.createObjectURL(file);
+  try {
+   image.src = url;
+   await image.decode();
+   const scale = Math.min(1, 2400 / Math.max(image.naturalWidth,image.naturalHeight));
+   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+   const context = canvas.getContext('2d');
+   context.fillStyle = 'white';
+   context.fillRect(0,0,canvas.width,canvas.height);
+   context.drawImage(image,0,0,canvas.width,canvas.height);
+   for (const quality of [0.9,0.78,0.65]) {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',quality));
+    if (blob && blob.size && blob.size <= 5 * MB) return new File([blob], 'equipment.jpg', {type:'image/jpeg'});
+   }
+   throw new Error('large');
+  } finally {
+   URL.revokeObjectURL(url);
+   image.removeAttribute('src');
+   canvas.width = canvas.height = 0;
+  }
+ };
  const check = file => {
-  checks.set(file, {state:'checking', message:'Checking image…'});
+  checks.set(file, {state:'checking', message:'Preparing photo…'});
   queue = queue.then(async () => {
    if (!files.includes(file)) return;
-   const body = new FormData(); body.append('photo',file);
+   try {
+    if (!prepared.has(file)) prepared.set(file, await prepare(file));
+   } catch (err) {
+    const message = err.message === 'animated' ? 'Choose a still photo instead of an animated image.' :
+     err.message === 'large' ? 'This photo is too large. Turn off high-resolution mode or choose a smaller photo.' :
+     'We couldn’t open this photo. Retake it in standard photo mode or choose another JPG, JPEG, or PNG.';
+    checks.set(file, {state:'invalid', message});
+    render(); return;
+   }
+   if (!files.includes(file)) return;
+   checks.set(file, {state:'checking', message:'Checking photo…'});
+   render();
+   const body = new FormData(); body.append('photo',prepared.get(file));
    const controller = new AbortController(); const timer = setTimeout(()=>controller.abort(),35000);
    try {
     const response = await fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content,'Accept':'application/json'},body,signal:controller.signal});
@@ -126,21 +198,21 @@
   if (submitting) return; // Screening callbacks must not unlock an in-flight submission.
   previews.replaceChildren(); photoErrors.replaceChildren(); syncFiles();
   const kept = [...document.querySelectorAll('.existing-photo input[type=checkbox]')].filter(c => !c.checked).length;
-  const invalid = files.some(f => !valid(f));
+  const invalid = files.some(f => !validSize(f));
   const blocked = files.some(f=>!['accepted','needs_review'].includes(checks.get(f)?.state));
-  const checking = files.some(f => valid(f) && ['checking', undefined].includes(checks.get(f)?.state));
-  const message = files.length + kept === 0 ? 'Add at least one clear photo of the whole equipment.' : invalid ? 'Choose JPEG or PNG photos up to 5 MB each.' : files.length + kept > 5 ? 'Keep at most five photos. Remove an existing or selected photo.' : checking ? 'Please wait while your photos are checked.' : blocked ? 'Remove flagged photos before submitting' : '';
+  const checking = files.some(f => validSize(f) && ['checking', undefined].includes(checks.get(f)?.state));
+  const message = files.length + kept === 0 ? 'Add at least one clear photo of the whole equipment.' : invalid ? 'Please replace the photo marked below.' : files.length + kept > 5 ? 'Keep at most five photos. Remove an existing or selected photo.' : checking ? 'Please wait while we prepare and check your photos.' : blocked ? 'Check the message below each photo before submitting.' : '';
   input.setCustomValidity(message); error.textContent = message;
   if (submit) { submit.disabled = !!message; submit.setAttribute('aria-disabled', String(!!message)); }
   files.forEach((file, index) => {
    const box = document.createElement('div'); box.className = 'selected-photo';
-   if (valid(file)) {
+   if (prepared.has(file)) {
     const img = document.createElement('img'); img.alt = `Selected photo ${index+1}`;
-    const reader = new FileReader(); reader.addEventListener('load', () => { img.src = reader.result; }); reader.readAsDataURL(file); box.append(img);
+    const reader = new FileReader(); reader.addEventListener('load', () => { img.src = reader.result; }); reader.readAsDataURL(prepared.get(file)); box.append(img);
    }
    const label = document.createElement('span'); label.textContent = `Image ${kept + index + 1}`; box.append(label);
    const result = checks.get(file);
-   const failed = ['rejected','unavailable'].includes(result?.state) || !valid(file);
+   const failed = ['rejected','unavailable','invalid'].includes(result?.state) || !validSize(file);
    if (['accepted','rejected'].includes(result?.state)) {
     const accepted = result.state === 'accepted';
     const marker = document.createElement('span'); marker.className = accepted ? 'photo-accepted-marker' : 'photo-rejected-marker';
@@ -152,24 +224,26 @@
    status.textContent = result?.state === 'accepted' ? 'ACCEPTED' : result?.state === 'rejected' ? 'REJECTED' : failed ? 'Check failed' : result?.message || 'Waiting for check'; box.append(status);
    if (failed) {
     const detail = document.createElement('p'); detail.className = 'error-text';
-    detail.textContent = `Image ${kept + index + 1}: ${result?.message || 'Choose a JPEG or PNG photo up to 5 MB.'}`;
-    photoErrors.append(detail);
+    detail.textContent = `Image ${kept + index + 1}: ${result?.message || (file.size > 25 * MB ? 'This file is over 25 MB. Choose a smaller photo or turn off high-resolution mode.' : 'Choose a JPG, JPEG, or PNG photo. For HEIC, export a JPEG copy first.')}`;
+    box.append(detail);
    }
-   if (result?.state==='unavailable' || (!result && valid(file))) {
+   if (result?.state==='unavailable') {
     const retry = document.createElement('button'); retry.type='button'; retry.textContent='Retry check';
     retry.addEventListener('click',()=>{check(file);render();}); box.append(retry);
    }
    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove selected photo ${index+1}`);
-   remove.addEventListener('click', () => { files.splice(index, 1); render(); });
+   remove.addEventListener('click', () => { files.splice(index, 1); queueUnchecked(); render(); });
    box.append(remove); previews.append(box);
   });
  };
+ const queueUnchecked = () => {
+  if (files.length <= 5) files.filter(file => validSize(file) && !checks.has(file)).forEach(check);
+ };
  const addFiles = selected => {
-  const added=[];
   for (const file of selected) {
-   if (!files.some(existing => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified)) {files.push(file);added.push(file);}
+   if (!files.some(existing => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified)) {files.push(file);}
   }
-  if (files.length <=5) added.filter(valid).forEach(check);
+  queueUnchecked();
   render();
  };
  input.addEventListener('change', () => addFiles([...input.files]));
@@ -210,8 +284,28 @@
  });
  input.addEventListener('cancel', syncFiles);
  document.querySelectorAll('.existing-photo input[type=checkbox]').forEach(c=>c.addEventListener('change',render));
- files.filter(valid).forEach(check);
+ queueUnchecked();
  render();
+})();
+
+// FR004/006: never submit stale Other fields after a category change.
+(() => {
+ const group = document.querySelector('[data-other-equipment]');
+ if (!group) return;
+ const sync = () => {
+  const category = group.form.querySelector('[name="listing[category_id]"]');
+  const selected = category?.value === group.dataset.otherEquipment;
+  group.hidden = !selected;
+  group.querySelectorAll('input').forEach(field => {
+   field.disabled = !selected;
+   field.required = selected;
+  });
+ };
+ group.form.addEventListener('change', event => {
+  if (event.target.name === 'listing[category_id]') sync();
+ });
+ window.addEventListener('pageshow', sync);
+ sync();
 })();
 
 // Keep required-field guidance consistent in full-page forms and inserted dialogs.

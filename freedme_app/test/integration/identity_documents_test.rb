@@ -30,19 +30,28 @@ class IdentityDocumentsTest < ActionDispatch::IntegrationTest
       document_kind:'government_id',state:'extracted',fields_ciphertext:IdentityDocuments::Vault.encrypt(@fields.to_json),
       image_ciphertext:IdentityDocuments::Vault.encrypt('fictional image bytes'),purge_due_at:7.days.from_now)
   end
-  test 'identity upload offers a separate camera and only JPEG or PNG selection' do
+  test 'identity upload offers a separate camera and only JPG, JPEG, or PNG selection' do
     login(3)
     get new_equipment_request_path(@listing)
     assert_response :success
     assert_select 'input[name=identity_document][required]' do |inputs|
-      assert_equal 'image/jpeg,image/png', inputs.first['accept']
+      assert_nil inputs.first['accept']
       assert_nil inputs.first['capture']
     end
     assert_select 'input[data-identity-camera][capture=environment]' do |inputs|
+      assert_equal 'image/jpeg,image/png,.jpg,.jpeg,.png', inputs.first['accept']
       assert_nil inputs.first['name']
       assert_nil inputs.first['multiple']
     end
     assert_select 'button[type=button][data-identity-camera-button]', text: 'Take Photo'
+  end
+
+  test 'extensionless document reaches extraction after decoding despite a generic content type' do
+    file = Rack::Test::UploadedFile.new(Rails.root.join('public/simulation/equipment-placeholder.png'), 'application/octet-stream', original_filename: 'document')
+    assert_equal 'document', file.original_filename
+    error = assert_raises(Journeys::Error) { IdentityDocuments::Intake.scan!(@actor, @listing, file, 'government_id') }
+    # Stubbed Textract returns no fields for the placeholder.
+    assert_includes error.message, 'could not extract'
   end
 
   test 'PDF documents are rejected even when disguised as PNG before storage or scanning' do

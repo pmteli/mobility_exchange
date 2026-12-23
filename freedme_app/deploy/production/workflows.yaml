@@ -1,0 +1,31 @@
+# Overlay for freedme-production's private compose.yaml. Retain its PostgreSQL volume.
+x-rails: &rails
+  image: ${FREEDME_IMAGE:?select the production build}
+  env_file:
+    - path: .env.integrations
+      required: false
+    - path: .env.matomo
+      required: false
+  environment:
+    RAILS_ENV: production
+    FREEDME_PRODUCTION: "true"
+    FREEDME_HOSTED_DEMO: "false"
+    SEED_JOURNEYS: "0"
+    SECRET_KEY_BASE: ${SECRET_KEY_BASE:?required}
+    DATABASE_URL: postgresql://freedme_app:${APP_DB_PASSWORD:?required}@db/freedme_production
+    PRIVACY_BACKUP_KEY: ${PRIVACY_BACKUP_KEY:?required}
+    PRIVACY_BACKUP_DIRECTORY: /var/lib/freedme/backups
+    SMS_LINK_BASE_URL: https://www.freedme.org
+  volumes:
+    - uploads:/app/storage
+    - privacy_backups:/var/lib/freedme/backups
+  depends_on:
+    db: {condition: service_healthy}
+  init: true
+  restart: unless-stopped
+services:
+  web:
+    <<: *rails
+  worker:
+    <<: *rails
+    command: [bin/rails, runner, script/journey_worker.rb]

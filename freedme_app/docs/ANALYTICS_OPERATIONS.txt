@@ -138,3 +138,17 @@ When ANALYTICS_ENABLED is true, a browser with no saved choice is eligible.
 Explicit declines, DNT/GPC, staff/bot exclusions and the global kill switch remain
 effective. No accept cookie is fabricated. Existing decline choices are preserved.
 Public preferences and privacy wording now describe this opt-out behavior.
+
+23 December 2026 UTC — New private production instance (NFR004, Section 12)
+Site 1 and freedme_rails remain dedicated to the pilot. Site 2 (FreeDME
+Production) uses freedme_rails_prod with site 2 admin only and a secure-only
+token. This service account has no monitored mailbox. Keep .env.matomo
+mode 0600 beside the server Compose files, outside Git. The running overlay
+requires this file. The reusable template allows it to be absent at bootstrap.
+Check site ID 2 and both analytics flags on web and worker after deployment.
+Do not print expanded Compose configuration. Use docker compose config -q.
+Verified a synthetic visit and its deletion using the production Rails client,
+90-day raw log retention, DNT/GPC suppression and anonymous dashboard denial.
+Recheck external backup inventory before enabling snapshots or exports.
+To pause collection and delivery, set ANALYTICS_ENABLED and MATOMO_DELIVERY_ENABLED
+to false and recreate web and worker. Retain the token for visitor erasure.

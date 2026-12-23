@@ -25,6 +25,15 @@ class PrivacyErasureTest < ActiveSupport::TestCase
     %w[shared_content_reviewed media_reviewed application_logs_reviewed].each { |key| plan[key] = true }
     plan
   end
+  test 'blocks erasure until the offsite backup purge is verified' do
+    FileUtils.touch(File.join(@directory, '.offsite'))
+    backup = File.join(@directory, 'old.backup')
+    File.write(backup, 'encrypted')
+    error = assert_raises(Privacy::Erasure::Error) { @service.execute!(approve(@service.plan)) }
+    assert_match(/independent backups/, error.message)
+    assert File.exist?(backup)
+    assert_equal 'active', @account.reload.status
+  end
   test 'refuses unreviewed and stale deletion plans' do
     assert_raises(Privacy::Erasure::Error) { @service.execute!(@service.plan) }
     plan = approve(@service.plan)

@@ -15,6 +15,7 @@ class JourneysController < AuthenticatedController
     @exchanges = Exchange.where(id: latest_ids).where.not(state: %w[completed closed_unavailable]).order(requested_at: :desc, id: :desc)
     @exchanges = @exchanges.where.not(id: ExchangeDisplayPreference.where(account_id: current_account.id).where.not(hidden_at: nil).select(:exchange_id))
     @questions = EquipmentQuestion.where("donor_id=? OR requester_id=?", current_account.id, current_account.id).order(asked_at: :desc).group_by(&:listing_id)
+    @review_categories = listing_categories if @roles.include?("moderator")
     @reviews = Listing.where(status: "pending_review").newest_first if @roles.include?("moderator")
     @reviews = @reviews.where(id: params[:review]) if @reviews && params[:review].present?
     @identity_uploads = IdentityDocumentUpload.order(created_at: :desc).limit(50) if @roles.include?("moderator")
@@ -23,14 +24,14 @@ class JourneysController < AuthenticatedController
     @sms_enabled = contact && Integrations::SmsConsent.allowed?(contact.lookup_hmac, account_id: contact.account_id)
     @messages = if !contact
       []
-    elsif Integrations::TwilioClient.live?
+    elsif !Journeys::Support.simulated_sms?
       SmsDelivery.where(recipient_account_id: current_account.id).order(created_at: :desc).limit(30)
     else
       SimulatedSmsMessage.where(recipient_account_id: current_account.id).where.not(template_code: "sign_in_otp").order(created_at: :desc).limit(30)
     end
   end
   def new_listing
-    @categories = Category.order(:name)
+    @categories = listing_categories
     @data = { "public_locality" => current_account.public_locality, "offer_kind" => "gift" }
     render :listing_form
   end
@@ -38,14 +39,14 @@ class JourneysController < AuthenticatedController
     @listing = @workflow.listing!(params[:id])
     @data = ListingRevision.find(@listing.current_revision_id).attributes
     @data["category_id"] = EquipmentConfiguration.find(@data["configuration_id"]).category_id
-    @categories = Category.order(:name)
+    @categories = listing_categories
     render :listing_form
   end
   def save_listing
     @listing = @workflow.save_listing!(listing_params.to_h, id: params[:id])
     redirect_to activity_path(anchor: "panel-inventory"), notice: "Thank you for offering your equipment to a neighbor. Your listing is under review. You will be notified when it is published."
   rescue Journeys::Error, ActiveRecord::RecordInvalid => error
-    @categories = Category.order(:name)
+    @categories = listing_categories
     @data = listing_params.to_h
     @listing = @workflow.listing!(params[:id]) if params[:id]
     flash.now[:alert] = error.message
@@ -58,11 +59,15 @@ class JourneysController < AuthenticatedController
     redirect_to activity_path(anchor: "panel-review"), alert: error.message
   end
   def review
-    @workflow.review!(params[:id], params[:decision], params[:reason])
+    @workflow.review!(params[:id], params[:decision], params[:reason],
+      review_category_id: params[:review_category_id], other_checked: params[:other_checked],
+      revision_id: params[:revision_id], recall_source: params[:recall_source], product: params[:product], cleared: params[:cleared])
     redirect_to activity_path, notice: "Review saved."
   end
   def request_form
+    policy = Journeys::ProductionPolicy.privacy! if Journeys::Support.production?
     @reusable_identity = IdentityEvidence.reusable_for(current_account) if IdentityDocuments::Intake.enabled?
+    @reusable_identity = nil if policy && @reusable_identity&.policy_id != policy.id
     @listing = Listing.find(params[:id])
     @revision = ListingRevision.find(@listing.current_revision_id)
   end
@@ -133,8 +138,18 @@ class JourneysController < AuthenticatedController
     @workflow = Journeys::Workflow.new(current_account)
     Journeys::Deadlines.run!
   end
+  def listing_categories
+    categories = Category.order(:name)
+    return categories unless Journeys::Support.production?
+
+    policy = Journeys::ProductionPolicy.equipment!
+    categories.where(id: Journeys::ProductionPolicy.listing_configurations(policy).keys)
+  rescue Journeys::Error
+    Category.none
+  end
+
   def listing_params
-    params.require(:listing).permit(:title, :description, :category_id, :public_locality, :condition_code, :offer_kind, :loan_until,
+    params.require(:listing).permit(:title, :description, :category_id, :other_equipment_type, :other_eligible, :public_locality, :condition_code, :offer_kind, :loan_until,
       :no_missing_parts_affirmed, :fully_functional_affirmed, :truthfulness_affirmed, photos: [], remove_photo_ids: [])
   end
   def workflow_error(error)

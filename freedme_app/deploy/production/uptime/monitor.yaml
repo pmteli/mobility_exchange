@@ -1,0 +1,134 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: FreeDME independent public application monitoring (NFR005, NFR008)
+Parameters:
+  AlertEmail:
+    Type: String
+Resources:
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: FreeDME
+      Subscription:
+        - Protocol: email
+          Endpoint: {Ref: AlertEmail}
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/freedme-production-uptime
+      RetentionInDays: 14
+  Execution:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WriteProbeLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['logs:CreateLogStream', 'logs:PutLogEvents']
+                Resource: {Fn::GetAtt: [Logs, Arn]}
+  Probe:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: freedme-production-uptime
+      Runtime: python3.13
+      Handler: index.check
+      Role: {Fn::GetAtt: [Execution, Arn]}
+      Timeout: 25
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          from http.client import HTTPSConnection
+          import ssl
+
+          pages = {
+              '/': b'Welcome to FreeDME',
+              '/up': b'background-color: green',
+              '/equipment?query=walker': b'Search equipment or location',
+              '/sign-in': b'Your FreeDME account',
+          }
+
+          def check(event, context):
+              tls = ssl.create_default_context()
+              errors = []
+              for path, marker in pages.items():
+                  conn = HTTPSConnection('www.freedme.org', timeout=5, context=tls)
+                  try:
+                      conn.request('GET', path, headers={'User-Agent': 'FreeDME-Uptime/1.0'})
+                      response = conn.getresponse()
+                      if response.status != 200:
+                          errors.append(f'{path} HTTP {response.status}')
+                      elif marker not in response.read(65536):
+                          errors.append(f'{path} missing page marker')
+                  except Exception as exc:
+                      errors.append(f'{path} {type(exc).__name__}')
+                  finally:
+                      conn.close()
+              if errors:
+                  raise RuntimeError(', '.join(errors))
+              return 'Four checks passed'
+  Retries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: {Ref: Probe}
+      Qualifier: '$LATEST'
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+  Schedule:
+    Type: AWS::Events::Rule
+    DependsOn: Retries
+    Properties:
+      ScheduleExpression: rate(1 minute)
+      Targets:
+        - Id: PublicHTTPS
+          Arn: {Fn::GetAtt: [Probe, Arn]}
+          RetryPolicy: {MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 60}
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: {Ref: Probe}
+      Principal: events.amazonaws.com
+      SourceArn: {Fn::GetAtt: [Schedule, Arn]}
+  Down:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: freedme-production-https
+      AlarmDescription: Two failed www.freedme.org probes. Check the uptime Lambda logs for the affected path.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: {Ref: Probe}
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [{Ref: Alerts}]
+      OKActions: [{Ref: Alerts}]
+  Missing:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: freedme-production-uptime-missing
+      AlarmDescription: No uptime checks recorded. Check EventBridge and Lambda before assuming a website outage.
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions:
+        - Name: FunctionName
+          Value: {Ref: Probe}
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [{Ref: Alerts}]
+      OKActions: [{Ref: Alerts}]

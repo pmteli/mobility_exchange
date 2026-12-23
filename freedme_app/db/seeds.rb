@@ -22,6 +22,7 @@ end
 
 # Explicit opt-in; reference-only seeds remain the default in every environment.
 if ENV["SEED_JOURNEYS"] == "1"
+  Journeys::Support.require_test_tools!
   require Rails.root.join("db/seeds/journeys")
   JourneySeeds.load!
 end

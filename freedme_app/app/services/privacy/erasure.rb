@@ -95,6 +95,7 @@ module Privacy
             raise Error, 'Data changed since review. Generate and review a fresh plan.'
           end
           validate_storage!
+          raise Error, 'Purge and verify independent backups before erasure.' if root.join('.offsite').exist?
           # Every older backup may contain this user. Invalidate all managed
           # copies rather than attempting uncertain in-place redaction.
           root.children.select { |file| file.basename.to_s.match?(/\.(backup|partial|review\.json)\z/) }.each(&:unlink)

@@ -35,11 +35,87 @@ class EquipmentPhotosTest < ActionDispatch::IntegrationTest
       get path
       assert_response :success
       assert_select 'input[data-equipment-upload][multiple][name="listing[photos][]"]'
+      assert_select 'input[data-equipment-camera][accept="image/jpeg,image/png,.jpg,.jpeg,.png"]', count: 1
+      assert_select 'input[data-equipment-upload][accept]', count: 0
       assert_select 'input[data-equipment-upload][capture]', count: 0
       assert_select 'input[data-equipment-camera][capture="environment"]', count: 1
       assert_select 'input[data-equipment-camera][name]', count: 0
       assert_select 'button[type="button"][data-equipment-camera-button]', text: /Take Photo/
     end
+  end
+
+  test "production offers only approved categories and guides rollator donors on stale submissions" do
+    previous = Rails.configuration.x.production_workflows
+    original_policy = ENV["FREEDME_EQUIPMENT_POLICY_ID"]
+    sign_in(1)
+    Rails.configuration.x.production_workflows = true
+    ENV.delete("FREEDME_EQUIPMENT_POLICY_ID")
+    get new_listing_path
+    assert_select "p[role=alert]", /try again later/
+    assert_select "select#listing_category_id", count: 0
+
+    policy = PolicyVersion.create!(kind: "equipment", version: "rollators", content_sha256: "a"*64,
+      content_object_key: "policy", approved_by: @moderator.id, approved_at: 1.day.ago, effective_at: 1.hour.ago)
+    ENV["FREEDME_EQUIPMENT_POLICY_ID"] = policy.id
+    EquipmentConfiguration.create!(category_id: @data[:category_id], policy_id: policy.id,
+      guidance_policy_id: policy.id, code: "walker", allowed: true)
+    get new_listing_path
+    assert_response :success
+    assert_select "select#listing_category_id option", count: 2
+    assert_select "option[value=?]", @data[:category_id], text: "Walkers (including adult rollators)"
+    other = Category.find_by!(code: "other")
+    assert_no_difference("Listing.count") do
+      post listings_path, params: {listing: @data.merge(category_id: other.id, photos: [upload])}
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "For an adult rollator, choose Walkers."
+    assert_select "select#listing_category_id option[value=?]", other.id, count: 0
+    assert_select 'input#listing_title[value="Photo test walker"]'
+  ensure
+    ENV["FREEDME_EQUIPMENT_POLICY_ID"] = original_policy
+    Rails.configuration.x.production_workflows = previous
+  end
+
+  test "Other requires a specific type and confirmation, then permits moderator reclassification" do
+    other = Category.find_by!(code: "other")
+    flow = Journeys::Workflow.new(@donor)
+    data = @data.merge(category_id: other.id, other_eligible: "1", other_equipment_type: "Adult rollator", photos: [upload])
+    assert_no_difference "Listing.count" do
+      [{other_eligible: "0"}, {other_equipment_type: ""}, {other_equipment_type: "Other"},
+       {other_equipment_type: "Contact me @example.org"}, {other_equipment_type: "Electric scooter"},
+       {title: "Powered chair"}].each do |bad|
+        assert_raises(Journeys::Error) { flow.save_listing!(data.merge(bad)) }
+      end
+    end
+    item = flow.save_listing!(data)
+    original = ListingRevision.find(item.current_revision_id)
+    assert_equal "pending_review", item.status
+    assert_nil item.approved_revision_id
+    assert_equal "Adult rollator", original.other_equipment_type
+    reviewer = Journeys::Workflow.new(@moderator)
+    opts = {revision_id: original.id, review_category_id: @data[:category_id]}
+    assert_raises(Journeys::Error) { reviewer.review!(item.id, "approve", "", **opts) }
+    assert_raises(Journeys::Error) { reviewer.review!(item.id, "approve", "", **opts.merge(revision_id: SecureRandom.uuid), other_checked: "1") }
+    sign_in(5)
+    get activity_path
+    assert_select "form[action='#{review_listing_path(item)}']" do
+      assert_select "select[name=review_category_id]"
+      assert_select "input[name=other_checked][type=checkbox]"
+    end
+    post review_listing_path(item), params: opts.merge(decision: "approve", other_checked: "1")
+    assert_equal "available", item.reload.status
+    published = ListingRevision.find(item.approved_revision_id)
+    assert_equal @data[:category_id], published.configuration.category_id
+    assert_nil published.other_equipment_type
+    assert_equal other.id, original.reload.configuration.category_id
+    assert AuditEvent.exists?(action: "listing_reclassified", entity_id: published.id)
+  end
+
+  test "moderators can reject Other without confirming eligibility" do
+    item = Journeys::Workflow.new(@donor).save_listing!(@data.merge(category_id: Category.find_by!(code: "other").id,
+      other_eligible: "1", other_equipment_type: "Transfer bench", photos: [upload]))
+    Journeys::Workflow.new(@moderator).review!(item.id, "reject", "Unsuitable item")
+    assert_equal "rejected", item.reload.status
   end
 
   test "pending photos private to donor and moderator then public only after review" do
@@ -110,6 +186,36 @@ class EquipmentPhotosTest < ActionDispatch::IntegrationTest
       end
     end
   end
+  test "photo processor distinguishes unreadable, animated and high resolution files safely" do
+    Tempfile.create(["private-location", ".png"]) do |file|
+      file.binmode
+      file.write("\x89PNG\r\n\x1a\nprivate-data".b)
+      file.flush
+      check_error = lambda do |message|
+        error = assert_raises(Journeys::Error) do
+          EquipmentMedia::Photos.prepare(Rack::Test::UploadedFile.new(file.path, "image/png"))
+        end
+        assert_match message, error.message
+        refute_includes error.message, "private"
+        assert_equal @files_before.sort, Dir.glob(EquipmentMedia::Photos.root.join("*")).sort
+      end
+      check_error.call(/open this photo/)
+      writer = "from PIL import Image; import sys; "
+      assert system("python3", "-c", writer + "Image.new('RGB',(8,8)).save(sys.argv[1],save_all=True,append_images=[Image.new('RGB',(8,8),'red')])", file.path)
+      check_error.call(/still photo/)
+      assert system("python3", "-c", writer + "Image.new('1',(5100,5000)).save(sys.argv[1])", file.path)
+      check_error.call(/standard camera mode/)
+    end
+  end
+
+  test "PNG content is accepted with missing or misleading file metadata" do
+    ["walker", "walker.txt"].each do |name|
+      file = Rack::Test::UploadedFile.new(Rails.root.join("public/simulation/equipment-placeholder.png"), "text/plain", original_filename: name)
+      assert_equal name, file.original_filename
+      assert_equal "image/jpeg", EquipmentMedia::Photos.prepare(file).fetch(:mime_type)
+    end
+  end
+
   test "metadata removed and orientation applied by actual decoder" do
     Tempfile.create(['metadata', '.jpg']) do |file|
       script = "from PIL import Image; import sys; im=Image.new('RGB',(40,20),'red'); ex=im.getexif(); ex[274]=6; ex[270]='PRIVATE LOCATION'; im.save(sys.argv[1],exif=ex)"

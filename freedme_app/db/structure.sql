@@ -687,6 +687,7 @@ CREATE TABLE freedme.listing_revisions (
     public_content_checked_at timestamp with time zone,
     submitted_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    other_equipment_type character varying(80),
     CONSTRAINT listing_revisions_check CHECK ((((offer_kind = 'gift'::text) AND (loan_until IS NULL)) OR ((offer_kind = 'loan'::text) AND (loan_until IS NOT NULL)))),
     CONSTRAINT listing_revisions_check1 CHECK (((loan_until IS NULL) OR (submitted_at IS NULL) OR (loan_until > ((submitted_at AT TIME ZONE 'America/Los_Angeles'::text))::date))),
     CONSTRAINT listing_revisions_condition_code_check CHECK ((condition_code = ANY (ARRAY['new'::text, 'gently_used'::text, 'good'::text, 'requires_repairs'::text]))),
@@ -4005,6 +4006,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 INSERT INTO "schema_migrations" (version) VALUES
+('20261223000000'),
 ('20261222020000'),
 ('20261222010000'),
 ('20261222000000'),

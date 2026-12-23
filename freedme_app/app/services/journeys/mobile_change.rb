@@ -2,7 +2,7 @@ module Journeys
   # FR003/FR018: verify ownership, preserve old consent history, and never transfer consent.
   class MobileChange
     def self.start!(account, mobile, client: Integrations::TwilioClient.new)
-      Support.guard!
+      Support.verification_guard!
       Support.active!(account)
       phone = Support.phone(mobile)
       hmac = Support.digest(phone)
@@ -28,7 +28,7 @@ module Journeys
     end
 
     def self.confirm!(account, old_contact_id, pending, code, client: Integrations::TwilioClient.new, staff_enrollment: false)
-      Support.guard!
+      Support.verification_guard!
       raise Error, 'Request a code for your new number.' unless pending
       failure = nil
       account.with_lock do
@@ -58,7 +58,7 @@ module Journeys
           previous = AccountContact.where(kind: 'mobile', lookup_hmac: hmac).select(:id)
           carrier_event = ConsentEvent.where(contact_id: previous, purpose: 'routine_sms', action: %w[stop reset]).order(occurred_at: :desc, id: :desc).first
           old&.update!(revoked_at: Time.current)
-          contact = AccountContact.create!(account_id: account.id, kind: 'mobile', lookup_hmac: hmac, value_ciphertext: Support.encrypt(phone), key_version: old&.key_version || "fictional-seed-v1", verified_at: Time.current)
+          contact = AccountContact.create!(account_id: account.id, kind: 'mobile', lookup_hmac: hmac, value_ciphertext: Support.encrypt(phone), key_version: old&.key_version || Support.key_version, verified_at: Time.current)
           if carrier_event&.action == 'stop'
             ConsentEvent.create!(account_id: account.id, contact_id: contact.id, purpose: 'routine_sms', action: 'stop', idempotency_key: "mobile-change-stop-#{challenge.id}")
           end
