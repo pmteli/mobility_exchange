@@ -164,7 +164,7 @@ module Journeys
         Support.audit(@actor, "listing_#{decision}", listing)
         parameters = { item_title: old.title }
         if decision == "reject"
-          parameters[:rejection_comment] = reason.present? ? I18n.t!("sms.listing_rejection_comment", comment: reason) : ""
+          parameters[:rejection_comment] = reason.present? ? I18n.t!("sms_fragments.listing_rejection_comment", comment: reason) : ""
         end
         Support.notify(listing.donor, decision == "approve" ? "listing_published" : "listing_rejected", parameters)
       end

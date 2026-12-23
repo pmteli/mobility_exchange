@@ -36,7 +36,8 @@ Rails.application.routes.draw do
   get "s/:code", to: "sms_links#show", as: :sms_short_link
   get "test-data", to: "test_data#index" if Journeys::Support.enabled?
   get "up" => "rails/health#show", as: :rails_health_check
-  root "pages#home"
+  root "pages#welcome"
+  get "home", to: "pages#home", as: :home
   get "design-decisions", to: "pages#decisions"
   get "design-preview", to: "design_preview#index", as: :design_preview_index
   get "design-preview/:screen", to: "design_preview#show", as: :design_preview

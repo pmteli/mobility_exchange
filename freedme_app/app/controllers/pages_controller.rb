@@ -11,6 +11,9 @@ class PagesController < ApplicationController
     render file: Rails.root.join("public/coming-soon/sms-consent.html"), layout: false
   end
 
+  def welcome
+    render layout: "welcome"
+  end
   def home; end
   def decisions; end
   def how; end

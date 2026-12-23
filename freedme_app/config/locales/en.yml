@@ -9,6 +9,8 @@ en:
   moderator_email:
     listing_review_subject: "FreeDME: Equipment awaiting review"
     listing_review_body: "New or updated equipment has been submitted for review. Sign in with your staff account to review the item: %{link}"
+  sms_fragments:
+    listing_rejection_comment: " Moderator comment: %{comment}"
   sms:
     moderator_registration: "FreeDME: New user signed up. Name: %{display_name}. Phone: %{phone}. %{link}"
     moderator_listing_review: "FreeDME: Equipment has been submitted for review. Please sign in to review it: %{review_link}"
@@ -27,7 +29,6 @@ en:
     sign_in_otp: "FreeDME code: %{code}. Expires in %{expiry_minutes} minutes. %{link}"
     listing_published: "FreeDME: Your listing %{item_title} was published. We will notify you when a neighbor is interested in your equipment. %{link}"
     listing_rejected: "FreeDME: Your listing %{item_title} was rejected.%{rejection_comment} Review My Activity. %{link}"
-    listing_rejection_comment: " Moderator comment: %{comment}"
     handoff_confirmed: "FreeDME: Handoff of %{item_title} was confirmed. %{link}"
     return_confirmed: "FreeDME: Return of %{item_title} was confirmed. %{link}"
     request_cancelled: "FreeDME: The request for %{item_title} was cancelled. %{link}"

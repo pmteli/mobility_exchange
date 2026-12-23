@@ -13,7 +13,14 @@ class ResourcesFaqTest < ActionDispatch::IntegrationTest
     assert_select "[role=tab]", count: 4
     assert_select "#tab-mission", text: "Our Mission"
     assert_select "#tab-team", text: "Our Team"
-    assert_select "#panel-team[hidden]", text: /Team profiles coming soon/
+    assert_select "#panel-team[hidden]" do
+      assert_select "p", text: /Bay Area neighbors united by a simple belief/
+      assert_select "h3", text: "Founding Team"
+      assert_select "li", count: 7
+      assert_select "li", text: "Prakash & Veena Teli"
+      assert_select "a[href='mailto:info@MobilityExchange.org']"
+    end
+    assert_not_includes response.body, "Team profiles coming soon"
     assert_select "footer a[href='/resources#panel-team']", text: "Our Team"
     assert_select "#panel-help", text: /Community resource directory preview/, count: 0
     assert_select "#panel-faq[hidden] details", count: 31
@@ -29,6 +36,7 @@ class ResourcesFaqTest < ActionDispatch::IntegrationTest
     assert_select "#panel-help #donor-recipient-guide" do
       assert_select "h2", text: "Donor & Recipient User Guide"
       assert_select "h3", count: 8
+      assert_select "h4", text: "Withdraw or delete equipment"
       assert_select "h3", text: "Registration and navigation"
       assert_select "h3", text: "Offer equipment as a donor"
       assert_select "h3", text: "Find and request equipment"

@@ -2,7 +2,7 @@ require "test_helper"
 
 class DesignViewsTest < ActionDispatch::IntegrationTest
   test "home retains prototype landmarks and loads presentation assets" do
-    get root_path
+    get home_path
     assert_response :success
     assert_select ".compact-home"
     assert_select "header .brand-symbol"

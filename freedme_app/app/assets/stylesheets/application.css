@@ -389,3 +389,13 @@ md-select-option { --md-menu-item-label-text-font: system-ui; --md-menu-item-lab
 .exchange-card-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .exchange-card-heading h3{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
 .exchange-card-heading .badge{flex:0 1 auto;max-width:45%;margin:0;text-align:right;white-space:normal}
+
+/* Initial-inventory welcome page; uses the shared site palette and typography. */
+.welcome-page{max-width:800px;margin:clamp(12px,4vw,56px) auto;text-align:center;background:white;border:1px solid var(--line);border-radius:24px;padding:clamp(24px,5vw,64px)}
+.welcome-symbol{width:80px;height:80px;object-fit:contain;margin-bottom:18px}
+.welcome-eyebrow{color:var(--teal);font-size:14px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+.welcome-page h1{font-size:clamp(32px,4vw,48px);line-height:1.15;margin:16px 0 28px}
+.welcome-page h1 span{display:block;color:var(--teal);font-size:.7em;margin-top:12px}
+.welcome-page p:not(.welcome-eyebrow){max-width:620px;margin:18px auto;line-height:1.75}
+.welcome-page .actions{justify-content:center;margin-top:30px}
+@media(max-width:600px){.welcome-page .actions{flex-direction:column;align-items:stretch}}
