@@ -66,10 +66,11 @@
   </fieldset>
 <% end %>
 <% if Journeys::Support.production? %>
-  <fieldset><legend>Required for approval</legend>
-    <%= f.label :recall_source, "Recall search source (HTTPS URL)" %><%= f.text_field :recall_source %>
-    <%= f.label :product, "Product identification checked" %><%= f.text_field :product %>
-    <%= f.label :cleared do %><%= f.check_box :cleared %> I checked the disclosures and found no matching recall for this product.<% end %>
+  <% optional_details = Journeys::ProductionPolicy.recall_details_optional? %>
+  <fieldset><legend>Recall review</legend>
+    <%= f.label :recall_source, optional_details ? "Recall search source (HTTPS URL, optional)" : "Recall search source (HTTPS URL)" %><%= f.text_field :recall_source %>
+    <%= f.label :product, optional_details ? "Product identification checked (optional)" : "Product identification checked" %><%= f.text_field :product %>
+    <%= f.label :cleared do %><%= f.check_box :cleared %> I checked the disclosures and found no matching recall for this product. (Required for approval)<% end %>
   </fieldset>
 <% end %>
 <%= f.label :reason, "Review notes (optional)" %><%= f.text_area :reason, maxlength: 2000 %><div class="actions"><%= button_tag "Approve & Publish", name: "decision", value: "approve", class: "primary" %><%= button_tag "Reject", name: "decision", value: "reject" %></div><% end %></article><% end %>

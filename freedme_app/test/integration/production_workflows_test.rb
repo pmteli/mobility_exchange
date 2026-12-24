@@ -6,7 +6,7 @@ class ProductionWorkflowsTest < ActionDispatch::IntegrationTest
     Rails.application.routes.routes.size # Load the regular test routes before toggling the service configuration.
     @previous = Rails.configuration.x.production_workflows
     @keys = %w[SMS_PROVIDER TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_VERIFY_SERVICE_SID
-               TWILIO_MESSAGING_SERVICE_SID FREEDME_EQUIPMENT_POLICY_ID TEXTRACT_ENABLED]
+               TWILIO_MESSAGING_SERVICE_SID FREEDME_EQUIPMENT_POLICY_ID TEXTRACT_ENABLED FREEDME_PILOT_OPTIONAL_RECALL_DETAILS]
     @old = ENV.to_h.slice(*@keys)
     @keys.each { |key| ENV.delete(key) }
     Rails.configuration.x.production_workflows = true
@@ -74,10 +74,13 @@ class ProductionWorkflowsTest < ActionDispatch::IntegrationTest
     config.update!(guidance_policy_id: policy.id)
     bench = owner.save_listing!(title_hash(other).merge(title: "Bath bench", description: "Non-powered transfer bench",
       other_equipment_type: "Transfer bench", other_eligible: "1"))
+    ENV["FREEDME_PILOT_OPTIONAL_RECALL_DETAILS"] = "true"
     options = {other_checked: "1", review_category_id: other.id, revision_id: bench.current_revision_id}
     error = assert_raises(Journeys::Error) { reviewer.review!(bench.id, "approve", "", **options) }
     assert_match(/recall/, error.message)
-    reviewer.review!(bench.id, "approve", "", **options, recall_source: "https://www.fda.gov/", product: "Model B", cleared: "1")
+    reviewer.review!(bench.id, "approve", "", **options, recall_source: "", product: " ", cleared: "1")
+    review = RecallReview.find_by!(revision_id: bench.reload.approved_revision_id)
+    assert_equal ["", "", "no_match", moderator.id], [review.source_url, review.product_identification, review.result, review.reviewer_id]
     assert_equal "Transfer bench", ListingRevision.find(bench.reload.approved_revision_id).other_equipment_type
     requester = Journeys::Workflow.new(recipient)
     assert_raises(Journeys::Error) { requester.request!(item.id, consent: "1", outcome: "pass") }
@@ -98,6 +101,20 @@ class ProductionWorkflowsTest < ActionDispatch::IntegrationTest
     assert SmsDelivery.exists?(recipient_account_id: recipient.id, template_code: "registration_welcome")
     refute PilotControl.first.loans_enabled?
     refute PolicyVersion.exists?(kind: "local_simulation")
+  end
+
+  test "only the pilot may omit recall details and clearance remains mandatory" do
+    policy = Journeys::ProductionPolicy
+    source = "https://www.fda.gov/"
+    assert_raises(Journeys::Error) { policy.recall!(source, nil, "1") }
+    assert_raises(Journeys::Error) { policy.recall!(nil, "Model A", "1") }
+    ENV["FREEDME_PILOT_OPTIONAL_RECALL_DETAILS"] = "true"
+    assert_equal({source_url: "", product_identification: ""}, policy.recall!(nil, nil, "1"))
+    assert_equal({source_url: source, product_identification: ""}, policy.recall!(source, nil, "1"))
+    assert_equal({source_url: "", product_identification: "Model A"}, policy.recall!(" ", " Model A ", "1"))
+    assert_raises(Journeys::Error) { policy.recall!(source, "Model A", "0") }
+    assert_raises(Journeys::Error) { policy.recall!("http://example.org/", "", "1") }
+    assert_raises(Journeys::Error) { policy.recall!("bad URL", "", "1") }
   end
 
   def title_hash(category)

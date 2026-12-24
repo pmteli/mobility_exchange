@@ -59,12 +59,24 @@ module Journeys
       approved!(controls.privacy_policy)
     end
 
+    # FR038 pilot exception covers the two evidence fields only.
+    def self.recall_details_optional?
+      ENV["FREEDME_PILOT_OPTIONAL_RECALL_DETAILS"] == "true"
+    end
+
     def self.recall!(source, product, confirmed)
-      uri = URI.parse(source.to_s.strip)
-      unless confirmed == "1" && uri.is_a?(URI::HTTPS) && uri.host.present? && !uri.userinfo && product.to_s.strip.present?
-        raise Error, "Record the recall source, product identification and clearance before approval."
+      raise Error, "Confirm the disclosure and recall check before approval." unless confirmed == "1"
+
+      url = source.to_s.strip
+      identification = product.to_s.strip
+      if !recall_details_optional? && (url.empty? || identification.empty?)
+        raise Error, "Enter the recall search source and product identification before approval."
       end
-      { source_url: uri.to_s, product_identification: product.to_s.strip }
+      if url.present?
+        uri = URI.parse(url)
+        raise Error, "Enter a valid HTTPS recall source." unless uri.is_a?(URI::HTTPS) && uri.host.present? && !uri.userinfo
+      end
+      { source_url: url, product_identification: identification }
     rescue URI::InvalidURIError
       raise Error, "Enter a valid HTTPS recall source."
     end

@@ -25,7 +25,8 @@ Keep .env.integrations private on the server. Never copy the demo database, fixt
 - Set SMS_PROVIDER=twilio with TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SERVICE_SID and TWILIO_MESSAGING_SERVICE_SID. Without complete configuration mobile authentication fails closed. Routine messages can queue encrypted for later delivery. Review queued notifications before activating delivery.
 - Configure the approved AWS region and scoped credentials, REKOGNITION_ENABLED=true for photos and TEXTRACT_ENABLED=true for document processing. Configure SES separately for email.
 - Set FREEDME_EQUIPMENT_POLICY_ID to an approved, effective policy UUID. Each enabled category needs one allowed equipment configuration with approved guidance. Supply eligible service_areas under that policy. Ambiguous town names require ZIP codes.
-- Set pilot_controls only after privacy and loan approvals. Evidence collection requires an approved, effective privacy policy. Loans also require an approved, effective loan policy. The application never grants these approvals. Moderators record the HTTPS source, product identification and clearance for each publication.
+- Set pilot_controls only after privacy and loan approvals. Evidence collection requires an approved, effective privacy policy. Loans also require an approved, effective loan policy. The application never grants these approvals. Moderators must confirm recall clearance before publication.
+- The pilot overlay sets FREEDME_PILOT_OPTIONAL_RECALL_DETAILS=true for both services. Apply this setting to the existing host overlay when deploying. During the pilot, either or both recall details may be blank (FR038 pilot exception). A supplied source must use HTTPS. Remove this setting and recreate the services after the pilot to require both details again.
 - Create staff with the existing server-only staff provisioning command. Staff passwords and authenticator checks remain required.
 
 ## HTTPS and firewall (NFR003, NFR008)

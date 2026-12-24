@@ -9,6 +9,7 @@ x-rails: &rails
   environment:
     RAILS_ENV: production
     FREEDME_PRODUCTION: "true"
+    FREEDME_PILOT_OPTIONAL_RECALL_DETAILS: "true"
     FREEDME_HOSTED_DEMO: "false"
     SEED_JOURNEYS: "0"
     SECRET_KEY_BASE: ${SECRET_KEY_BASE:?required}
