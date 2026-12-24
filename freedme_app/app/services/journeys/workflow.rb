@@ -320,7 +320,8 @@ module Journeys
         when "decline", "unavailable"
           raise Error, "Only the donor can decide a pending request." unless donor && exchange.state == "pending"
           exchange.update!(state: action == "decline" ? "declined" : "closed_unavailable", closed_at: Time.current, closure_reason: action)
-          listing.update!(status: "unavailable")
+          # FR023: closing the pending request releases its catalog hold.
+          listing.update!(status: "unavailable") if action == "unavailable"
           event(exchange, action == "decline" ? "declined" : "unavailable")
           Support.notify(exchange.requester, action == "decline" ? "request_declined" : "item_unavailable", {item_title: title(exchange)})
         when "accept", "propose"

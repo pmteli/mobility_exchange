@@ -478,6 +478,30 @@ class LiveJourneysTest < ActionDispatch::IntegrationTest
     assert_equal 1, ExchangeEvent.where(exchange_id: exchange.id, event_type: "handoff_confirmed").count
     assert SimulatedSmsMessage.where(template_code: "handoff_proposed").exists?
   end
+  test "FR023 decline releases the catalog hold for another recipient without renewing the listing" do
+    publish
+    expiry = @listing.availability_valid_until
+    exchange = request_item
+    refute AvailableListingCard.exists?(@listing.id)
+    Journeys::Workflow.new(@donor).change!(exchange.id, "decline")
+    assert_equal "declined", exchange.reload.state
+    assert_equal "available", @listing.reload.status
+    assert_equal expiry, @listing.availability_valid_until
+    assert AvailableListingCard.exists?(@listing.id)
+    other = Journeys::Workflow.new(Account.find(JourneySeeds.id(4)))
+    assert_equal "pending", other.request!(@listing.id, consent: "1", outcome: "pass").state
+    refute AvailableListingCard.exists?(@listing.id)
+  end
+
+  test "FR023 explicit unavailable closes the request and keeps equipment off the catalog" do
+    publish
+    exchange = request_item
+    Journeys::Workflow.new(@donor).change!(exchange.id, "unavailable")
+    assert_equal "closed_unavailable", exchange.reload.state
+    assert_equal "unavailable", @listing.reload.status
+    refute AvailableListingCard.exists?(@listing.id)
+  end
+
   test "failed identity and competing request do not notify or allocate twice" do
     publish
     failed = Journeys::Workflow.new(@recipient).request!(@listing.id, consent: "1", outcome: "fail")
