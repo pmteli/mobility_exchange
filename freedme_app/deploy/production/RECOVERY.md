@@ -246,3 +246,29 @@ with SHA-256 90174f2581735c6a01e7c73176c77c595d573a81dacfafabd56433af3cd8b418.
 Use the service files in verified config.tgz, never the preliminary transfer
 tarball under tools/. Recreate /etc/freedme-alert.env with ALERT_TO set to
 the approved backup contact before starting the service.
+
+### 2026-12-29 UTC — production_V1.2 isolated startup passed (NFR003, NFR004, NFR007, NFR008)
+
+Oregon CloudShell restored automatic snapshot a2a4c162a2a3ee0c at
+fe38e1050267a79ec95354b8983402292dedb6ce and the latest 05:33:12 UTC
+managed database backup. The backup remained current through the drill.
+The SSM key authenticated the archive and database. Verified the tagged
+manual, OCI manifest, image configuration, all 31 layer contents and 21
+application file hashes. Used the V1.1 VFS flattening procedure and an
+isolated loopback namespace with no published ports and tmpfs data.
+
+PostgreSQL 18.6 restored 65 application tables. All 64 COPY counts matched.
+Account, listing, exchange and policy counts matched read-only production
+totals. All 24 migrations through 20261229010000 were present. The app role
+had schema and table access. Analytics events and raw identity images were
+absent. All 11 referenced JPEGs authenticated and passed image verification.
+
+Rails returned 200 on /up, /, /equipment, /sign-in and /staff/sign-in.
+Anonymous /admin/analytics returned 403 and /activity returned 302. Staff
+email decryption and a 12-chart workbook preview passed. The worker ran
+for 10 seconds without logged errors. No live messaging was enabled.
+The drill script took 195 seconds including image preparation and scratch
+container cleanup, excluding PostgreSQL image download and final cache
+removal. Docker inventory was empty afterward. Host provisioning, original
+layered Docker load, DNS, TLS, interactive MFA and external deliveries
+remain outside this timing and scope.
