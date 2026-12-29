@@ -7,6 +7,6 @@
   <p>Don’t see what you need yet? Check back frequently as our shelves fill up—or share unused mobility equipment with your neighbors.</p>
   <div class="actions">
     <%= link_to "Enter FreeDME →", home_path, class: "button-link primary" %>
-    <%= link_to "Donate Equipment", new_listing_path, class: "button-link" %>
+    <%= link_to "Donate Equipment", new_listing_path, data: { analytics_click: "donate" }, class: "button-link" %>
   </div>
 </section>

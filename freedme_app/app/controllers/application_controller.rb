@@ -1,6 +1,18 @@
 class ApplicationController < ActionController::Base
   helper_method :current_account
   before_action :honor_analytics_privacy_signal
+  private def analytics_excluded?
+    request.headers['DNT'] == '1' || request.headers['Sec-GPC'] == '1' || request.user_agent.to_s.match?(/bot|crawler|spider|headless/i) || (current_account && Staff::Authentication.staff?(current_account))
+  end
+  private def analytics_allowed?
+    Analytics::Configuration.enabled? && cookies.signed[:analytics_choice] != 'decline' && !analytics_excluded?
+  end
+
+  private def with_request_analytics(&block)
+    token = cookies.signed[:analytics_visitor] if analytics_allowed?
+    Analytics::Browser.set(token: token, &block)
+  end
+
   private def honor_analytics_privacy_signal
     return unless Analytics::Configuration.enabled? && (request.headers['DNT'] == '1' || request.headers['Sec-GPC'] == '1')
     AnalyticsVisitor.where(token: cookies.signed[:analytics_visitor]).update_all(consented: false)

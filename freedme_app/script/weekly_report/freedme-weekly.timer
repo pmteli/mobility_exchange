@@ -1,0 +1,10 @@
+[Unit]
+Description=FreeDME Sunday 8 PM Pacific report
+
+[Timer]
+OnCalendar=Sun *-*-* 20:00:00 America/Los_Angeles
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

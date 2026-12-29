@@ -1,4 +1,5 @@
 class IdentityDocumentsController < AuthenticatedController
+  around_action :with_request_analytics, only: :confirm
   before_action -> { Journeys::Support.active!(current_account) }
   rescue_from Journeys::Error, with: :scan_error
   def create

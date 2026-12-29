@@ -1,4 +1,5 @@
 class JourneysController < AuthenticatedController
+  around_action :with_request_analytics, only: :create_request
   before_action :prepare_workflow
   rescue_from Journeys::Error, ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::StatementInvalid, with: :workflow_error
   def index

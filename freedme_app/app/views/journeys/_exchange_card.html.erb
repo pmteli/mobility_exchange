@@ -10,4 +10,4 @@
   </div>
 <% end %>
 <div class="actions"><%= link_to "View Details", transaction_path(exchange), class: "button-link primary" %>
-<% if exchange.state == 'expired' && exchange.requester_id == current_account.id %><%= link_to "Request Again", new_equipment_request_path(exchange.listing_id, retry_id: exchange.id), class: "button-link" %><%= button_to "Remove Request", change_transaction_path(exchange), params: {event: "hide"} %><% end %></div></article>
+<% if exchange.state == 'expired' && exchange.requester_id == current_account.id %><%= link_to "Request Again", new_equipment_request_path(exchange.listing_id, retry_id: exchange.id), data: { analytics_click: "request" }, class: "button-link" %><%= button_to "Remove Request", change_transaction_path(exchange), params: {event: "hide"} %><% end %></div></article>

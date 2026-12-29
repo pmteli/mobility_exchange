@@ -23,6 +23,10 @@ module Analytics
         data['ping'] = '1'
       elsif event.name != 'page_view'
         data.merge!('e_c' => 'FreeDME journeys', 'e_a' => event.name)
+        if (search = event.search_details)
+          data['e_n'] = [search['category'], search['offer'], search['keyword'] ? 'keyword' : 'no keyword'].join(' / ')
+          data['e_v'] = search['total'].to_s
+        end
       end
       post('/matomo.php', data)
     end

@@ -1,0 +1,42 @@
+<section class="panel">
+  <h2>Equipment clicks</h2>
+  <table><thead><tr><th>Action</th><th>Clicks</th></tr></thead>
+    <tbody><% Analytics::Collection::CLICKS.each do |event| %>
+      <tr><td><%= event.delete_suffix('_click').titleize %></td><td><%= @counts.fetch(event, 0) %></td></tr>
+    <% end %></tbody>
+  </table>
+  <p>Donate includes Give or lend equipment. Request includes Request this item and Request Again.</p>
+</section>
+<section class="panel">
+  <h2>After a search</h2>
+  <% converted, open_visits, left, visitors = @outcomes %>
+  <p><strong><%= pluralize(visitors, 'visitor') %> left without submitting a request</strong> across <%= pluralize(left, 'visit') %>.</p>
+  <p><%= pluralize(converted, 'visit') %> with a subsequent request · <%= pluralize(open_visits, 'visit') %> still open</p>
+  <p>A visit ends after 30 minutes of inactivity. Multiple searches count once per visit. Only a submitted request counts. Visitors are estimated using browser identifiers, so a person using multiple devices may count more than once.</p>
+</section>
+<section class="panel" id="searches">
+  <h2>Equipment searches</h2>
+  <p><%= @search_filters.values.sum %> searches · <%= @empty_searches %> with no results</p>
+  <table><thead><tr><th>Category</th><th>Offer</th><th>Searches</th></tr></thead>
+    <tbody><% @search_filters.sort_by { |filters, count| [-count, filters] }.each do |(category, offer), count| %>
+      <tr><td><%= category %></td><td><%= offer.capitalize %></td><td><%= count %></td></tr>
+    <% end %></tbody>
+  </table>
+  <h3>Individual searches</h3>
+  <p>Matches cover all result pages. Typed search text is private.</p>
+  <div style="overflow-x:auto">
+    <table><thead><tr><th>Pacific time</th><th>Category</th><th>Offer</th><th>Keyword used</th><th>Matches</th><th>Results by category</th></tr></thead>
+      <tbody><% @recent_searches.each do |event| %>
+        <% search = event.search_details %>
+        <tr>
+          <td><%= event.occurred_at.in_time_zone('America/Los_Angeles').strftime('%b %-d, %Y %l:%M:%S %p') %></td>
+          <td><%= search['category'] %></td><td><%= search['offer'].capitalize %></td>
+          <td><%= search['keyword'] ? 'Yes' : 'No' %></td><td><%= search['total'] %></td>
+          <td><%= search['results'].map { |category, offer, n| "#{category} (#{offer}) × #{n}" }.join(', ').presence || 'No matches' %></td>
+        </tr>
+      <% end %></tbody>
+    </table>
+  </div>
+  <%= link_to 'Newer searches', admin_analytics_path(search_page: @search_page - 1, anchor: 'searches') if @search_page > 1 %>
+  <%= link_to 'Older searches', admin_analytics_path(search_page: @search_page + 1, anchor: 'searches') if @search_page * 25 < @search_filters.values.sum %>
+</section>

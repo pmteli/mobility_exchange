@@ -1,0 +1,14 @@
+[Unit]
+Description=FreeDME weekly staff activity spreadsheet
+After=docker.service network-online.target
+Requires=docker.service
+StartLimitIntervalSec=3600
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/freedme-production
+ExecStart=/usr/bin/docker compose run --rm --no-deps -T -e WEEKLY_SEND=1 -v /opt/freedme-weekly:/opt/freedme-weekly:ro worker bin/rails runner /opt/freedme-weekly/run.rb
+TimeoutStartSec=15min
+Restart=on-failure
+RestartSec=5min

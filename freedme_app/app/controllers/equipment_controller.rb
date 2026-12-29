@@ -5,6 +5,9 @@ class EquipmentController < ApplicationController
     @categories = Category.order(:name)
     @equipment = EquipmentCatalog.call(**params.permit(:query, :category_id, :offer_kind, :page).to_h.symbolize_keys)
     @page = params[:page].to_i.clamp(1, 1000)
+    if !params.key?(:page) && params.slice(:query, :category_id, :offer_kind).present? && analytics_allowed?
+      @search_snapshot = Analytics::CatalogSearch.snapshot(@equipment, @categories, params)
+    end
   end
   def show
     @listing = Listing.find(params[:id])

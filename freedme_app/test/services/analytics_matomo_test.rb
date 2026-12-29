@@ -27,6 +27,20 @@ class AnalyticsMatomoTest < ActiveSupport::TestCase
   ensure
     ENV['MATOMO_SITE_ID'] = original
   end
+  test 'Matomo gets only category, offer, keyword flag and number of matches' do
+    original = ENV['MATOMO_SITE_ID']
+    ENV['MATOMO_SITE_ID'] = '1'
+    client = Fake.new([{}])
+    event = AnalyticsEvent.new(name: 'catalog_search', page: 'equipment', occurred_at: Time.current,
+      search_details: {'category' => 'Walkers', 'offer' => 'gift', 'keyword' => true, 'total' => 0})
+    client.track(event, AnalyticsVisitor.new(token: '0123456789abcdef'))
+    payload = client.calls.first.last
+    assert_equal 'catalog_search', payload['e_a']
+    assert_equal 'Walkers / gift / keyword', payload['e_n']
+    assert_equal '0', payload['e_v']
+  ensure
+    ENV['MATOMO_SITE_ID'] = original
+  end
   test 'tracking payload excludes identity and real network identifiers' do
     original = ENV['MATOMO_SITE_ID']; ENV['MATOMO_SITE_ID'] = '1'
     client = Fake.new([{}])

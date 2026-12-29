@@ -522,6 +522,15 @@ CREATE TABLE freedme.agreements (
 
 
 --
+-- Name: report_checkpoints; Type: TABLE; Schema: freedme; Owner: -
+--
+
+CREATE TABLE freedme.report_checkpoints (
+    cutoff timestamp(6) without time zone NOT NULL PRIMARY KEY,
+    totals jsonb NOT NULL
+);
+
+--
 -- Name: analytics_events; Type: TABLE; Schema: freedme; Owner: -
 --
 
@@ -537,7 +546,9 @@ CREATE TABLE freedme.analytics_events (
     active_seconds integer DEFAULT 0 NOT NULL,
     occurred_at timestamp(6) without time zone NOT NULL,
     attempted_at timestamp(6) without time zone,
-    delivery_status character varying DEFAULT 'pending'::character varying NOT NULL
+    delivery_status character varying DEFAULT 'pending'::character varying NOT NULL,
+    search_details jsonb,
+    visit_key uuid
 );
 
 
@@ -553,7 +564,9 @@ CREATE TABLE freedme.analytics_visitors (
     consented boolean DEFAULT false NOT NULL,
     last_seen_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    visit_key uuid,
+    visited_at timestamp(6) without time zone
 );
 
 
@@ -4006,6 +4019,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA freedme REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229010000'),
+('20261229000000'),
 ('20261223000000'),
 ('20261222020000'),
 ('20261222010000'),
