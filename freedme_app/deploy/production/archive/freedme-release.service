@@ -1,0 +1,20 @@
+[Unit]
+Description=FreeDME verified GitHub release archive
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/freedme-alert.env
+StateDirectory=freedme-release
+StateDirectoryMode=0700
+Environment=GIT_TERMINAL_PROMPT=0
+Environment=GIT_CONFIG_NOSYSTEM=1
+Environment=GIT_CONFIG_GLOBAL=/dev/null
+ExecStart=/usr/bin/python3 -I /opt/freedme-release/refresh.py
+TimeoutStartSec=20min
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+NoNewPrivileges=yes
+Nice=15
+UMask=0077

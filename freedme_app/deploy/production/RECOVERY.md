@@ -188,3 +188,61 @@ Confirm the next successful scheduled runs and OK notifications after recovery.
 For maintenance, coordinate alert handling with the on-call recipient.
 To retire this monitor remove only the uptime stack after preserving needed
 logs. Keep the Lightsail instance alarm and backup alerts active.
+
+## Automatic release snapshots (NFR003, NFR004, NFR007, NFR008)
+
+The production freedme-release.timer polls GitHub every five minutes for
+production_Vmajor.minor or production_Vmajor.minor.patch starting at V1.1.
+Deploy before tagging and wait for verification before the next deployment.
+It never runs tagged scripts. It compares changes since the trusted V1.0
+baseline against /app and the separately installed reporting files, checks
+both running image IDs, captures the actual Docker image and allowlisted
+configuration, and reads back each encrypted object before writing an
+authenticated READY.json. This is incremental source verification, not a
+reproducible build. Review changes to deployment layout, exclusions, added
+services and external dependencies before tagging. Update the installed
+tools and operator kit separately when those change.
+
+Check sudo systemctl status freedme-release.timer and sudo journalctl -u
+freedme-release.service. The backup contact receives completion and failure
+alerts. Investigate missing success, moved tags, failed uploads and stale
+deployments. Fix drift and start the service again. Never move a tag.
+Local receipts under /var/lib/freedme-release prevent duplicate work.
+Stop the timer to pause. A machine outage may prevent alerts.
+
+Use a clean operator environment with boto3, cryptography and recovery
+permissions. List release-snapshots/TAG/COMMIT/ in the private bucket.
+Select a run with READY.json and verify the commit separately in GitHub.
+Run python3 archive/restore_release.py BUCKET PREFIX TAG COMMIT NEW_DIRECTORY
+with the full prefix ending in slash. Require VERIFIED.json. Use this pair
+in place of the legacy release/ files after fetching the environment and
+managed data separately with fetch_recovery.py. Keep raw secrets private.
+The V1.1 operator kit remains at recovery-tools/production_V1.1/d178d91/.
+Each config includes archive/ with the installed guide, refresh and restore
+scripts and units, plus the tagged guide if present. Do not execute archived
+scripts without review. For rollback select an earlier verified pair and
+check schema compatibility before following the isolated recovery procedure.
+Keep the original release/ pair as fallback. Incomplete runs lack READY.json.
+An independent operator can review and remove orphan runs. Never grant the
+host deletion rights on snapshots. Preserve the key in SSM separately.
+
+Install the archive scripts, units and RECOVERY.md in /opt/freedme-release,
+with the bucket name in a private file named bucket. Install the units into
+/etc/systemd/system and run systemctl daemon-reload. Restore the separate
+report migration under ~/weekly-6cce9c/ as well. Review baseline and receipts
+on a replacement server before enabling the timer. The backup user's separate
+IAM policy allows only HTTPS from the production IP, GetObject and conditional
+PutObject with If-None-Match * on release-snapshots/. Update this IP when
+replacing production. No GitHub credentials or database dumps are in the job.
+
+### Snapshot validation on 2026-12-29 UTC
+
+CloudShell independently authenticated and decrypted the V1.1 snapshot
+(run 9f46ed075e15ec60) using SSM. The image manifest matched production.
+A repeat service start produced no duplicate. This test covered archive
+retrieval only. See the earlier full startup drill for database checks.
+The standalone bootstrap is release-snapshots/tools/restore_release-90174f25.py
+with SHA-256 90174f2581735c6a01e7c73176c77c595d573a81dacfafabd56433af3cd8b418.
+Use the service files in verified config.tgz, never the preliminary transfer
+tarball under tools/. Recreate /etc/freedme-alert.env with ALERT_TO set to
+the approved backup contact before starting the service.
