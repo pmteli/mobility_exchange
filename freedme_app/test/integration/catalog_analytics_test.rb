@@ -14,6 +14,17 @@ class CatalogAnalyticsTest < ActionDispatch::IntegrationTest
   end
   teardown { ENV['ANALYTICS_ENABLED'] = @previous }
 
+  test "category guides show only eligible equipment within their own category" do
+    get equipment_category_path("walkers")
+    assert_response :success
+    assert_select "article a[href=?]", equipment_path(@listing), minimum: 1
+    assert_select "a[href=?]", equipment_index_path(category_id: Category.find_by!(code: "walkers").id)
+    get equipment_category_path("canes")
+    assert_response :success
+    assert_select "article a[href=?]", equipment_path(@listing), count: 0
+    assert_select "article a[href=?]", equipment_path(JourneySeeds.id(1001)), count: 0
+  end
+
   def track(name, snapshot = nil)
     post '/analytics/events', params: {name: name, key: SecureRandom.uuid, page: 'equipment', snapshot: snapshot}
   end

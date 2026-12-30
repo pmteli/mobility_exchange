@@ -23,7 +23,7 @@ class ResourcesFaqTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Team profiles coming soon"
     assert_select "footer a[href='/our-team']", text: "Our Team"
     assert_select "#panel-help", text: /Community resource directory preview/, count: 0
-    assert_select "#panel-faq[hidden] details", count: 31
+    assert_select "#panel-faq[hidden] details", count: 34
     I18n.t("resources.faqs").each_key do |key|
       assert_select "#faq-#{key} summary", text: I18n.t("resources.faqs.#{key}.question")
       assert_select "#faq-#{key} p", text: I18n.t("resources.faqs.#{key}.answer", website: "https://www.freedme.org")

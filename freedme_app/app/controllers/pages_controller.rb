@@ -14,6 +14,7 @@ class PagesController < ApplicationController
   def welcome
     render layout: "welcome"
   end
+  def donate; end
   def home; end
   def decisions; end
   def how; end

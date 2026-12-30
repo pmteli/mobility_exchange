@@ -62,6 +62,15 @@ en:
     faq_tab: "Questions & Answers"
     faq_intro: "Learn about FreeDME, offering and requesting equipment, and arranging a safe handoff."
     faqs:
+      local_search:
+        question: "How do I find free mobility equipment near me?"
+        answer: "Open Find Equipment and enter a town such as Oakland, Fremont or San Jose, or try a Bay Area ZIP code. Choose a category to narrow the results. If nothing appears, clear the location to see nearby towns too."
+      dme:
+        question: "What does DME mean?"
+        answer: "DME stands for durable medical equipment. FreeDME focuses on reusable, non-powered mobility and accessibility aids that neighbors give away or lend for free."
+      donation_pickup:
+        question: "Where can I donate a wheelchair or walker in the Bay Area?"
+        answer: "List your equipment on FreeDME with your town or ZIP code. After a moderator approves the listing and you agree on a recipient, arrange a public pickup together. FreeDME has no drop-off center or pickup service."
       about:
         question: "What is FreeDME?"
         answer: "FreeDME connects neighbors who want to give, lend, or receive free mobility equipment. Our mission is to help people while keeping equipment in use and reducing waste."

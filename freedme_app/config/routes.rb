@@ -54,6 +54,7 @@ Rails.application.routes.draw do
   post "sign-in/verify", to: "sessions#verify"
   delete "sign-out", to: "sessions#destroy", as: :sign_out
   get "activity", to: "journeys#index", as: :activity
+  get "donate-equipment", to: "pages#donate", as: :donate_equipment
   get "donate", to: "journeys#new_listing", as: :new_listing
   post "listings", to: "journeys#save_listing", as: :listings
   get "listings/:id/edit", to: "journeys#edit_listing", as: :edit_listing
@@ -78,6 +79,7 @@ Rails.application.routes.draw do
   get "staff/photo-backgrounds/:id", to: "photo_backgrounds#show", as: :photo_background
   patch "staff/photo-backgrounds/:id", to: "photo_backgrounds#update"
   post "photo-screenings", to: "photo_screenings#create", as: :photo_screenings
+  get "equipment/categories/:slug", to: "equipment#category", as: :equipment_category, format: false
   resources :equipment, only: [ :index, :show ]
   namespace :donor do
     resource :dashboard, only: :show

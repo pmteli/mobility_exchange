@@ -1,11 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<% public_page = (controller_path == "pages" && %w[home how resources team].include?(action_name)) ||
-                 (controller_path == "equipment" && action_name == "index") %>
-<% unless Journeys::Support.production? && public_page && request.query_string.empty? %>
-  <meta name="robots" content="noindex,nofollow">
-<% end %>
-<title><%= content_for(:title) || "FreeDME · Neighbors helping neighbors" %></title><%= csrf_meta_tags %><%= csp_meta_tag %><%= stylesheet_link_tag :app %><%= javascript_include_tag "design", defer: true %><%= javascript_include_tag "material_selects", type: "module" %><%= javascript_include_tag "analytics", defer: true %></head>
+<%= render "shared/page_metadata" %>
+<%= csrf_meta_tags %><%= csp_meta_tag %><%= stylesheet_link_tag :app %><%= javascript_include_tag "design", defer: true %><%= javascript_include_tag "material_selects", type: "module" %><%= javascript_include_tag "analytics", defer: true %></head>
 <body data-view-preview="<%= @design_preview ? 'true' : 'false' %>">
 <% if ENV['FREEDME_RECORDING_MODE'] == 'true' %><div style="background:#173c65;color:white;text-align:center;padding:8px;font-size:14px">RECORDING SANDBOX · Fictional data · AWS and SMS test · Separate database</div><% end %>
 <a class="skip" href="#main">Skip to content</a>

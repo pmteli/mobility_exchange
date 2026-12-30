@@ -1,8 +1,12 @@
 module ApplicationHelper
+  def donation_entry_path
+    current_account ? new_listing_path : donate_equipment_path
+  end
+
   def navigation_section
     path = request.path
     return :account if path.match?(%r{\A/(my-account|privacy-controls|sms-preferences)(/|$)})
-    return :donate if path.match?(%r{\A/(donate|listings)(/|$)})
+    return :donate if path.match?(%r{\A/(donate|donate-equipment|listings)(/|$)})
     return :equipment if path.match?(%r{\A/(equipment|identity-documents)(/|$)})
     return :activity if path.match?(%r{\A/(activity|transactions|donor|recipient|moderator)(/|$)})
     return :how if path == "/how-it-works"

@@ -5,8 +5,8 @@
   const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content;
   const pageName = () => {
     const p = location.pathname;
-    const exact = {'/':'home','/home':'home','/equipment':'equipment','/donate':'donate','/activity':'activity','/how-it-works':'how_it_works','/resources':'resources','/sign-in':'sign_in','/register':'register','/my-account':'my_account'};
-    return exact[p] || (/^\/equipment\/[^/]+\/request$/.test(p) ? 'request' : /^\/equipment\/[^/]+$/.test(p) ? 'equipment_details' : /^\/identity-documents\/[^/]+$/.test(p) ? 'identity_review' : /^\/transactions\/[^/]+$/.test(p) ? 'transaction' : /^\/listings\/[^/]+\/edit$/.test(p) ? 'edit_equipment' : null);
+    const exact = {'/':'home','/home':'home','/equipment':'equipment','/donate':'donate','/donate-equipment':'donate','/activity':'activity','/how-it-works':'how_it_works','/resources':'resources','/sign-in':'sign_in','/register':'register','/my-account':'my_account'};
+    return exact[p] || (p.startsWith('/equipment/categories/') ? 'equipment' : /^\/equipment\/[^/]+\/request$/.test(p) ? 'request' : /^\/equipment\/[^/]+$/.test(p) ? 'equipment_details' : /^\/identity-documents\/[^/]+$/.test(p) ? 'identity_review' : /^\/transactions\/[^/]+$/.test(p) ? 'transaction' : /^\/listings\/[^/]+\/edit$/.test(p) ? 'edit_equipment' : null);
   };
   const send = (name, seconds = 0, snapshot) => {
     if (!enabled || !page || !csrf()) return;
@@ -37,7 +37,7 @@
     if (!el) return;
     let action = el.dataset.analyticsClick;
     if (el.matches('#main-navigation a[href="/equipment"],footer a[href="/equipment"],button[data-action="browse"]')) action = 'find';
-    if (el.matches('#main-navigation a[href="/donate"],footer a[href="/donate"],button[data-action="donate"]')) action = 'donate';
+    if (el.matches('#main-navigation a[href="/donate"],footer a[href="/donate"],#main-navigation a[href="/donate-equipment"],footer a[href="/donate-equipment"],button[data-action="donate"]')) action = 'donate';
     if (action) send(action + '_equipment_click');
   };
   ['click','auxclick'].forEach(type => document.addEventListener(type, trackClick, true));

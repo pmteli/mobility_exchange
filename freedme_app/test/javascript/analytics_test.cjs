@@ -49,3 +49,11 @@ test('reload and browser history do not repeat searches, declined visits send no
   click(null, 'request');
   assert.deepEqual(sent, []);
 });
+
+test('public donation links count once per click', async () => {
+  const {sent, click} = await visit();
+  click('#main-navigation a[href="/donate-equipment"]');
+  click('footer a[href="/donate-equipment"]');
+  click(null, 'donate');
+  assert.equal(sent.filter(e => e.name === 'donate_equipment_click').length, 3);
+});

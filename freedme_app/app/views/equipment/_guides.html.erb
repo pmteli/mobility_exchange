@@ -1,0 +1,11 @@
+<nav class="equipment-guides" aria-label="Equipment guides">
+  <h2>Explore equipment by category</h2>
+  <div class="guide-links">
+    <% EquipmentGuide::ALL.each do |slug, guide| %>
+      <% next if guide == @guide %>
+      <%= link_to equipment_category_path(slug) do %>
+        <%= guide.name %><span aria-hidden="true">→</span>
+      <% end %>
+    <% end %>
+  </div>
+</nav>

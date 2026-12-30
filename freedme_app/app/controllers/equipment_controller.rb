@@ -9,6 +9,14 @@ class EquipmentController < ApplicationController
       @search_snapshot = Analytics::CatalogSearch.snapshot(@equipment, @categories, params)
     end
   end
+  def category
+    @guide = EquipmentGuide::ALL[params[:slug]]
+    return head :not_found unless @guide
+
+    @category = Category.find_by!(code: @guide.code)
+    @equipment = EquipmentCatalog.call(category_id: @category.id).limit(3).to_a
+  end
+
   def show
     @listing = Listing.find(params[:id])
     @moderator_view = current_account && AccountRole.exists?(account_id: current_account.id, role: "moderator")

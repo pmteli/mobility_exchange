@@ -8,6 +8,11 @@ module EquipmentPhotosHelper
   rescue ActiveRecord::RecordNotFound, Errno::ENOENT
     "Photo unavailable"
   end
+  def equipment_photo_description(item)
+    details = [item.manufacturer, item.model].filter_map { |value| value.to_s.strip.presence }
+    ([item.title] + details.reject { |value| item.title.downcase.include?(value.downcase) }).join(" — ")
+  end
+
   def equipment_photos(revision_id)
     ListingPhoto.where(revision_id: revision_id).where.not(sanitized_object_key: [nil, "simulation/equipment-placeholder.png"]).order(:slot)
   end

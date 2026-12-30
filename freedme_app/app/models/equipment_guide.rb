@@ -1,0 +1,41 @@
+# FR004, FR006–008: stable public URLs independent of each database's category UUIDs.
+class EquipmentGuide
+  Guide = Data.define(:code, :name, :description, :question, :answer, :donor_tip)
+  ALL = {
+    "walkers" => Guide.new("walkers", "Walkers and Rollators",
+      "Find a free walker or borrow a rollator in the San Francisco Bay Area. Compare folding frames, wheels and seats, or donate a walker to a neighbor.",
+      "Where can I find a rollator?",
+      "Adult rollators are listed under Walkers. Look for photos of the wheels, hand brakes and seat. If you need to fit the frame in a car, ask the donor for its folded dimensions.",
+      "Show the frame open, then folded if it folds. Mention the handle height range and whether the wheels, locks and brakes work."),
+    "manual-wheelchairs" => Guide.new("manual_wheelchairs", "Manual Wheelchairs",
+      "Find a free manual wheelchair or adult transport chair in the Bay Area. Check seat dimensions and pickup options, or offer a wheelchair for a gift or loan.",
+      "How do I find a transport chair?",
+      "Adult transport chairs appear alongside manual wheelchairs. Check whether the user can propel the chair or needs someone to push it. Ask about seat width, footrests and folded size before arranging pickup.",
+      "Photograph both sides and note the seat width, brake condition and any missing footrests. Powered chairs are outside this category."),
+    "canes" => Guide.new("canes", "Walking Canes",
+      "Browse free walking canes in the Bay Area, from adjustable canes to quad canes. Compare grip styles and height ranges or donate a cane you no longer use.",
+      "How can I tell which kind of cane is listed?",
+      "Look at the base and handle in the photos. A single-point cane has one tip, while a quad cane has a wider base with four feet. Ask the donor for the height range if it is adjustable.",
+      "Include a close-up of the grip and rubber tips. Give the measured length or the shortest and longest settings."),
+    "crutches" => Guide.new("crutches", "Crutches",
+      "Find free crutches to borrow or keep in the Bay Area. Check whether a listing includes a pair, compare sizes or lend crutches to a neighbor.",
+      "Can I borrow crutches for a short time?",
+      "Look for a free loan and check the return date before requesting it. Confirm whether the listing includes a pair and whether the crutches have underarm pads or forearm cuffs.",
+      "Show both crutches together if you have a pair. Include the size marked on the frame and describe the pads, tips and adjustment pins."),
+    "shower-chairs" => Guide.new("shower_chairs", "Shower Chairs",
+      "Find a free shower chair in the Bay Area or give one to a neighbor. Compare seat height, leg spacing and backrests before requesting a chair.",
+      "What measurements can I ask the donor for?",
+      "Ask for the width and depth between the outer edges of the feet as well as the seat height. Compare those measurements with the space in your shower, including the doorway.",
+      "Show the seat, feet and any armrests or backrest. List the dimensions and describe cleaning, wear and missing pieces."),
+    "commodes" => Guide.new("commodes", "Bedside Commodes",
+      "Find or donate a free bedside commode in the San Francisco Bay Area. Check which parts are included and compare frame size and seat height.",
+      "Does a bedside commode come with a pan?",
+      "Each listing is different. Check the photos and description for a removable pan, lid and splash guard. Ask the donor about any pieces you cannot see and how the item was cleaned.",
+      "Photograph the frame and included removable parts. List the seat height, overall width and any missing parts."),
+    "other" => Guide.new("other", "Other Mobility Aids",
+      "Explore other free, non-powered mobility and accessibility aids in the Bay Area. Learn how to list an item that does not fit a named category.",
+      "When should I choose Other?",
+      "Choose Other for a non-powered mobility or accessibility aid that does not fit the six named categories. Use Walkers for an adult rollator and Manual wheelchairs for an adult transport chair.",
+      "Name the item and explain what it does. Include measurements and a clear photo. A moderator may move it to a more specific category before publication.")
+  }.freeze
+end

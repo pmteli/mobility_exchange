@@ -1,12 +1,13 @@
-<% content_for :title, "Welcome to FreeDME" %>
+<% content_for :title, "Free Mobility Equipment in the San Francisco Bay Area | FreeDME" %>
+<% content_for :description, "Find or donate walkers, wheelchairs, canes and other mobility aids. Bay Area neighbors share equipment through free gifts and loans." %>
 <section class="welcome-page" aria-labelledby="welcome-title">
   <img class="welcome-symbol" src="/prototype-assets/community-care-logo.png" alt="" aria-hidden="true">
   <p class="welcome-eyebrow">Neighbors helping neighbors</p>
   <h1 id="welcome-title">Welcome to FreeDME <span>We’re Just Getting Started!</span></h1>
-  <p>We’re busy gathering donated mobility equipment to build our initial inventory.</p>
+  <p>We’re gathering walkers, manual wheelchairs, canes and other mobility equipment to share for free across the San Francisco Bay Area.</p>
   <p>Don’t see what you need yet? Check back frequently as our shelves fill up—or share unused mobility equipment with your neighbors.</p>
   <div class="actions">
     <%= link_to "Enter FreeDME →", home_path, class: "button-link primary" %>
-    <%= link_to "Donate Equipment", new_listing_path, data: { analytics_click: "donate" }, class: "button-link" %>
+    <%= link_to "Donate Equipment", donation_entry_path, data: { analytics_click: "donate" }, class: "button-link" %>
   </div>
 </section>

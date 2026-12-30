@@ -1,0 +1,32 @@
+<% public_page = (controller_path == "pages" && %w[welcome home donate how resources team].include?(action_name)) ||
+                 (controller_path == "equipment" && %w[index category].include?(action_name)) %>
+<% unless Journeys::Support.production? && public_page && request.query_string.empty? %>
+  <meta name="robots" content="noindex,nofollow">
+<% end %>
+<title><%= content_for(:title) || "FreeDME · Neighbors helping neighbors" %></title>
+<% if content_for?(:description) %>
+  <meta name="description" content="<%= content_for(:description) %>">
+<% end %>
+<% if public_page && request.query_string.empty? %>
+  <% origin = "https://www.freedme.org" %>
+  <% canonical = origin + request.path %>
+  <link rel="canonical" href="<%= canonical %>">
+  <% schema = {
+    "@context" => "https://schema.org",
+    "@type" => controller_path == "equipment" ? "CollectionPage" : "WebPage",
+    "name" => CGI.unescapeHTML(content_for(:title).to_s),
+    "description" => CGI.unescapeHTML(content_for(:description).to_s),
+    "url" => canonical,
+    "isPartOf" => { "@type" => "WebSite", "name" => "FreeDME", "url" => origin + "/" }
+  } %>
+  <% if @guide %>
+    <% schema["breadcrumb"] = {
+      "@type" => "BreadcrumbList",
+      "itemListElement" => [
+        { "@type" => "ListItem", "position" => 1, "name" => "Find Equipment", "item" => origin + equipment_index_path },
+        { "@type" => "ListItem", "position" => 2, "name" => @guide.name, "item" => canonical }
+      ]
+    } %>
+  <% end %>
+  <script type="application/ld+json"><%= raw json_escape(schema.to_json) %></script>
+<% end %>

@@ -1,0 +1,20 @@
+<% content_for :title, "Donate Mobility Equipment in the Bay Area | FreeDME" %>
+<% content_for :description, "Give away or lend a walker, wheelchair or other mobility aid to a Bay Area neighbor. Learn what to list, how to take photos and how to arrange pickup." %>
+<div class="reading">
+  <h1>Donate mobility equipment in the San Francisco Bay Area</h1>
+  <p>Have a walker or wheelchair you no longer use? Give it to a neighbor to keep, or offer a free loan and choose a return date.</p>
+  <h2>What can I donate?</h2>
+  <p>You can list walkers, adult rollators, canes, crutches, shower chairs, commodes, manual wheelchairs and adult transport chairs. For another non-powered mobility or accessibility aid, choose <strong>Other</strong> and describe the item. FreeDME does not accept powered equipment.</p>
+  <h2>How to give or lend equipment</h2>
+  <ol>
+    <li><strong>Take one to five photos.</strong> Show the whole item and any damage. Keep people, addresses and personal information out of the photos.</li>
+    <li><strong>Submit your listing.</strong> Sign in with your mobile number. Enter your town or ZIP code, describe the condition and mention any missing parts. A moderator reviews the listing before it appears on FreeDME.</li>
+    <li><strong>Arrange pickup.</strong> Once you approve a request and the recipient accepts, agree on a time and a public meeting place. Meet in daylight. FreeDME does not provide transportation.</li>
+  </ol>
+  <div class="actions">
+    <%= link_to current_account ? "List your equipment" : "Sign in to list equipment", new_listing_path, class: "button-link primary" %>
+    <%= link_to "How it works", how_it_works_path, class: "button-link" %>
+  </div>
+</div>
+
+<%= render "equipment/guides" %>

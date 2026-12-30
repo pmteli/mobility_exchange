@@ -1,0 +1,31 @@
+<% heading = @guide.code == "other" ? "Other Mobility Aids to Borrow or Keep for Free in the Bay Area" : "Free #{@guide.name} in the Bay Area" %>
+<% content_for :title, "#{heading} | FreeDME" %>
+<% content_for :description, @guide.description %>
+<nav aria-label="Breadcrumb" class="guide-trail">
+  <%= link_to "Find Equipment", equipment_index_path %> / <span aria-current="page"><%= @guide.name %></span>
+</nav>
+<h1><%= heading %></h1>
+<p>Bay Area neighbors offer equipment as free gifts or loans. Check the pickup town and, for loans, the return date before you request an item.</p>
+<section aria-labelledby="available-title">
+  <h2 id="available-title">Available now</h2>
+  <% if @equipment.any? %>
+    <div class="grid"><%= render partial: "equipment/card", collection: @equipment, as: :item %></div>
+    <%= link_to "See all and filter by location", equipment_index_path(category_id: @category.id), class: "button-link" %>
+  <% else %>
+    <p>There are no listings in this category right now. Check back as neighbors add equipment.</p>
+    <%= link_to "Browse all equipment", equipment_index_path, class: "button-link" %>
+  <% end %>
+</section>
+<div class="guide-tips">
+  <section>
+    <h2><%= @guide.question %></h2>
+    <p><%= @guide.answer %></p>
+    <%= link_to "How requests work", how_it_works_path %>
+  </section>
+  <section>
+    <h2>Have one to give or lend?</h2>
+    <p><%= @guide.donor_tip %></p>
+    <%= link_to "Donate equipment", donation_entry_path, class: "button-link primary", data: { analytics_click: "donate" } %>
+  </section>
+</div>
+<%= render "equipment/guides" %>
