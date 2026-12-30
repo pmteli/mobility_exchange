@@ -272,3 +272,33 @@ container cleanup, excluding PostgreSQL image download and final cache
 removal. Docker inventory was empty afterward. Host provisioning, original
 layered Docker load, DNS, TLS, interactive MFA and external deliveries
 remain outside this timing and scope.
+
+### 2026-12-30 UTC — production_V1.3 isolated startup passed (NFR003, NFR004, NFR007, NFR008)
+
+Oregon CloudShell recovered the automatic S3 snapshot for commit
+09aef60e62f1a22ec5a6106f729d0455143637a6 using the separate SSM key.
+The latest managed backup was dated 2026-12-29 05:33:12 UTC, about
+21 hours old at startup. It remained the latest through the drill.
+The manifest, tagged manual, configuration, all 34 image layers and 43
+application file hashes passed verification. The drill used the V1.1
+flattened image procedure, loopback-only networking and tmpfs storage.
+
+PostgreSQL 18.6 restored 65 application tables. All 64 COPY counts
+matched. The restored database had 24 migrations through 20261229010000
+and the application role passed schema and table access checks. Read-only
+production totals matched 6 accounts, 5 listings, 3 exchanges, 11 policy
+versions and 11 distinct referenced photos. All 11 JPEGs authenticated
+and passed image verification. Raw identity images and analytics events
+were absent. Counts alone cannot establish that every row is current.
+
+All 14 sitemap pages, sitemap.xml, robots.txt, the Google verification
+file, /up, /sign-in and /staff/sign-in returned 200. Anonymous requests
+to /admin/analytics and /activity returned 403 and 302 respectively.
+Staff email decryption and a 12-chart workbook preview passed. The worker
+ran for 10 seconds without logged errors. No live messages were sent.
+
+The script took 193 seconds including image preparation and scratch
+cleanup. The initial PostgreSQL pull and final cache removal were excluded
+from that time. Docker had no containers, images or volumes
+after cleanup. The drill excluded a full host rebuild, original layered
+Docker load, DNS and TLS cutover, interactive MFA and external deliveries.
